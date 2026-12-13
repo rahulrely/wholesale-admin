@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { capitalizeSelectedFields } from "@/lib/utils";
 
 type Props = { routeId: string; routeNumber: string; name: string; deliveryWindowStart: string; deliveryWindowEnd: string; description: string };
 export function EditRouteForm(props: Props) {
@@ -15,7 +16,8 @@ export function EditRouteForm(props: Props) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setNotice(""); setBusy(true);
     try {
-      const response = await fetch(`/api/backend/routes/${encodeURIComponent(props.routeId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ routeNumber: values.routeNumber.trim(), name: values.name.trim(), deliveryWindowStart: values.deliveryWindowStart || null, deliveryWindowEnd: values.deliveryWindowEnd || null }) });
+      const routeFields = capitalizeSelectedFields({ routeNumber: values.routeNumber.trim(), name: values.name.trim(), deliveryWindowStart: values.deliveryWindowStart || null, deliveryWindowEnd: values.deliveryWindowEnd || null }, ["name"]);
+      const response = await fetch(`/api/backend/routes/${encodeURIComponent(props.routeId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(routeFields) });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) { setError(readMessage(result, "Route details could not be saved.")); return; }
       const descriptionResponse = await fetch(`/api/backend/routes/${encodeURIComponent(props.routeId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description: values.description.trim() || null }) });

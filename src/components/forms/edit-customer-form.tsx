@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { capitalizeSelectedFields } from "@/lib/utils";
 
 type RouteChoice = { id: string; routeNumber: string; name: string; isActive: boolean };
 type Props = {
@@ -46,7 +47,7 @@ export function EditCustomerForm(props: Props) {
     if (!values.state.trim()) { setError("State is required."); return; }
     if (!/^\d{2}$/.test(values.stateCode)) { setError("State code must contain exactly two digits."); return; }
     setBusy(true);
-    const supportedFields = { outletName: values.outletName.trim(), billingName: values.billingName.trim(), shopAddress: values.shopAddress.trim(), billingAddress: values.billingAddress.trim(), state: values.state.trim(), stateCode: values.stateCode, defaultRouteId: values.defaultRouteId || null, deliveryWindowStart: values.deliveryWindowStart || null, deliveryWindowEnd: values.deliveryWindowEnd || null, notes: values.notes.trim() };
+    const supportedFields = capitalizeSelectedFields({ outletName: values.outletName.trim(), billingName: values.billingName.trim(), shopAddress: values.shopAddress.trim(), billingAddress: values.billingAddress.trim(), state: values.state.trim(), stateCode: values.stateCode, defaultRouteId: values.defaultRouteId || null, deliveryWindowStart: values.deliveryWindowStart || null, deliveryWindowEnd: values.deliveryWindowEnd || null, notes: values.notes.trim() }, ["outletName", "billingName", "shopAddress", "billingAddress", "state"]);
     try {
       const response = await fetch(`/api/backend/customers/${encodeURIComponent(props.customerId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(supportedFields) });
       const result: unknown = await response.json().catch(() => null);

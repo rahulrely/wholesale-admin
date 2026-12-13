@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, X } from "lucide-react";
 import { EditCustomerForm } from "@/components/forms/edit-customer-form";
+import { CustomerNotificationForm } from "@/components/shared/customer-notification-form";
 
 type Props = {
   id: string;
@@ -64,6 +65,7 @@ export function CustomerDetailView({ id, customerCode, billingName, outletName, 
     </section>
 
     <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200/70 pt-4">
+      <CustomerNotificationForm customerId={id}/>
       <button type="button" onClick={() => setContactStep("warning")} className="inline-flex h-10 items-center gap-2 rounded-lg border border-rose-300 bg-white px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50"><Pencil className="size-4"/>Edit mobile/email</button>
       <button type="button" onClick={() => setEditing(value => !value)} aria-expanded={editing} className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-indigo-700"><Pencil className="size-4"/>{editing ? "Close editor" : "Edit details"}</button>
     </div>

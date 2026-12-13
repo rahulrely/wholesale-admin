@@ -4,10 +4,17 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, LoaderCircle } from "lucide-react";
+import { capitalizeSelectedFields, capitalizeWords } from "@/lib/utils";
 
 type Field = { name: string; label: string; required?: boolean; type?: string; hint?: string; options?: string[]; maxLength?: number };
 type Choice = { id: string; label: string };
 type RouteChoice = Choice & { deliveryWindowStart: string; deliveryWindowEnd: string };
+const humanReadableFields: Record<string, string[]> = {
+  customer: ["name", "outletName", "billingName", "shopAddress", "billingAddress", "state"],
+  product: ["name", "company"],
+  route: ["name"],
+  payment: [],
+};
 const forms: Record<string, { title: string; description: string; endpoint: string; fields: Field[] }> = {
   customer: { title: "Add a customer", description: "Create a retailer account. The backend assigns the customer code. State defaults to Uttar Pradesh (09). The initial password is delivered by the merchant through a separate secure channel.", endpoint: "customers", fields: [
     { name: "outletName", label: "Outlet / shop name", required: true }, { name: "name", label: "Owner or contact name", required: true },
@@ -100,8 +107,8 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
     if (kind === "customer" && (!body.state || !/^\d{2}$/.test(String(body.stateCode)))) { setError("Enter a state and a two-digit state code."); return; }
     setBusy(true);
     try {
-      const requestBody = { ...body };
-      const state = typeof requestBody.state === "string" ? requestBody.state : "";
+      const requestBody = capitalizeSelectedFields(body, humanReadableFields[kind] ?? []);
+      const state = typeof requestBody.state === "string" ? capitalizeWords(requestBody.state) : "";
       const stateCode = typeof requestBody.stateCode === "string" ? requestBody.stateCode : "";
       const description = typeof requestBody.description === "string" ? requestBody.description : "";
       if (kind === "customer") { delete requestBody.state; delete requestBody.stateCode; }

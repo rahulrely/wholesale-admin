@@ -7,6 +7,7 @@ import { AlertCircle, LoaderCircle } from "lucide-react";
 
 type Field = { name: string; label: string; required?: boolean; type?: string; hint?: string; options?: string[]; maxLength?: number };
 type Choice = { id: string; label: string };
+type RouteChoice = Choice & { deliveryWindowStart: string; deliveryWindowEnd: string };
 const forms: Record<string, { title: string; description: string; endpoint: string; fields: Field[] }> = {
   customer: { title: "Add a customer", description: "Create a retailer account. The backend assigns the customer code. State defaults to Uttar Pradesh (09). The initial password is delivered by the merchant through a separate secure channel.", endpoint: "customers", fields: [
     { name: "outletName", label: "Outlet / shop name", required: true }, { name: "name", label: "Owner or contact name", required: true },
@@ -40,8 +41,10 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [createdPath, setCreatedPath] = useState("");
+  const [billingNameSameAsContact, setBillingNameSameAsContact] = useState(false);
+  const [billingAddressSameAsShop, setBillingAddressSameAsShop] = useState(false);
   const [choices, setChoices] = useState<Choice[]>([]);
-  const [routeChoices, setRouteChoices] = useState<Choice[]>([]);
+  const [routeChoices, setRouteChoices] = useState<RouteChoice[]>([]);
   const [loadError, setLoadError] = useState("");
   const listPath = kind === "customer" ? "/customers" : kind === "product" ? "/products" : kind === "payment" ? "/payments" : "/routes";
 
@@ -57,11 +60,25 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
       if (kind === "payment") {
         setChoices(rows.filter(isRecord).map(row => ({ id: string(row.id), label: `${string(row.outletName, "Retailer")} · Customer code: ${string(row.customerCode, "unavailable")}` })).filter(row => row.id));
       } else {
-        setRouteChoices(rows.filter(isRecord).filter(row => row.isActive !== false).map(row => ({ id: string(row.id), label: `${string(row.routeNumber, "Route")} · ${string(row.name)}` })).filter(row => row.id));
+        setRouteChoices(rows.filter(isRecord).filter(row => row.isActive !== false).map(row => ({ id: string(row.id), label: `${string(row.routeNumber, "Route")} · ${string(row.name)}`, deliveryWindowStart: timeValue(row.deliveryWindowStart), deliveryWindowEnd: timeValue(row.deliveryWindowEnd) })).filter(row => row.id));
       }
     }).catch(() => { if (active) setLoadError(kind === "payment" ? "Customers could not be loaded. Retry when the customer service is available." : "Delivery routes could not be loaded. You can still create a customer without a default route."); });
     return () => { active = false; };
   }, [kind]);
+
+  function changeField(name: string, value: string) {
+    setValues(current => {
+      const next = { ...current, [name]: value };
+      if (kind === "customer" && name === "name" && billingNameSameAsContact) next.billingName = value;
+      if (kind === "customer" && name === "shopAddress" && billingAddressSameAsShop) next.billingAddress = value;
+      return next;
+    });
+  }
+
+  function chooseRoute(routeId: string) {
+    const route = routeChoices.find(choice => choice.id === routeId);
+    setValues(current => ({ ...current, defaultRouteId: routeId, deliveryWindowStart: route?.deliveryWindowStart ?? "", deliveryWindowEnd: route?.deliveryWindowEnd ?? "" }));
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setNotice("");
@@ -129,10 +146,16 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
     <form onSubmit={submit} className="space-y-5 p-6"><div className="grid gap-5 sm:grid-cols-2">{spec.fields.map(field => {
       const fieldChoices = field.name === "defaultRouteId" ? routeChoices : choices;
       const wide = field.name.toLowerCase().includes("address") || field.name === "description";
+      const sameName = field.name === "billingName";
+      const sameAddress = field.name === "billingAddress";
+      const lockedToOwner = (sameName && billingNameSameAsContact) || (sameAddress && billingAddressSameAsShop);
       return <div key={field.name} className={wide ? "sm:col-span-2" : ""}><label htmlFor={field.name} className="mb-2 block text-sm font-medium text-slate-700">{field.label}{field.required && <span className="ml-1 text-rose-500">*</span>}</label>
-        {field.type === "select" ? <select id={field.name} required={field.required} value={values[field.name] ?? ""} onChange={event => setValues(current => ({ ...current, [field.name]: event.target.value }))} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"><option value="">Select {field.label.toLowerCase()}</option>{(field.options ?? fieldChoices.map(choice => choice.id)).map(option => <option key={option} value={option}>{field.options ? option : fieldChoices.find(choice => choice.id === option)?.label ?? "Route unavailable"}</option>)}</select>
+        {field.type === "select" ? <select id={field.name} required={field.required} value={values[field.name] ?? ""} onChange={event => field.name === "defaultRouteId" ? chooseRoute(event.target.value) : setValues(current => ({ ...current, [field.name]: event.target.value }))} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"><option value="">Select {field.label.toLowerCase()}</option>{(field.options ?? fieldChoices.map(choice => choice.id)).map(option => <option key={option} value={option}>{field.options ? option : fieldChoices.find(choice => choice.id === option)?.label ?? "Route unavailable"}</option>)}</select>
           : field.type === "textarea" ? <textarea id={field.name} maxLength={field.maxLength ?? 1000} value={values[field.name] ?? ""} onChange={event => setValues(current => ({ ...current, [field.name]: event.target.value }))} rows={3} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
-          : <input id={field.name} required={field.required && field.name !== "taxablePrice" && field.name !== "finalPrice"} type={field.type ?? "text"} maxLength={field.maxLength} inputMode={field.name === "stateCode" ? "numeric" : undefined} step={field.type === "number" ? "0.01" : undefined} value={values[field.name] ?? ""} onChange={event => setValues(current => ({ ...current, [field.name]: field.name === "stateCode" ? event.target.value.replace(/\D/g, "").slice(0, 2) : event.target.value }))} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />}
+          : field.type === "datetime-local" ? <div className="flex gap-2"><input id={field.name} type="datetime-local" value={values[field.name] ?? ""} onChange={event => changeField(field.name, event.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"/><button type="button" onClick={() => changeField(field.name, localDateTime(new Date()))} className="h-10 shrink-0 rounded-lg border border-slate-200 px-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50">Today</button></div>
+          : <input id={field.name} required={field.required && field.name !== "taxablePrice" && field.name !== "finalPrice"} disabled={lockedToOwner} type={field.type ?? "text"} maxLength={field.maxLength} inputMode={field.name === "stateCode" ? "numeric" : undefined} step={field.type === "number" ? "0.01" : undefined} value={values[field.name] ?? ""} onChange={event => changeField(field.name, field.name === "stateCode" ? event.target.value.replace(/\D/g, "").slice(0, 2) : event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100" />}
+        {sameName && <label className="mt-2 flex items-center gap-2 text-xs font-normal text-slate-600"><input type="checkbox" checked={billingNameSameAsContact} onChange={event => { const checked = event.target.checked; setBillingNameSameAsContact(checked); if (checked) setValues(current => ({ ...current, billingName: current.name ?? "" })); }} className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"/>Same as owner / contact name</label>}
+        {sameAddress && <label className="mt-2 flex items-center gap-2 text-xs font-normal text-slate-600"><input type="checkbox" checked={billingAddressSameAsShop} onChange={event => { const checked = event.target.checked; setBillingAddressSameAsShop(checked); if (checked) setValues(current => ({ ...current, billingAddress: current.shopAddress ?? "" })); }} className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"/>Same as shop / delivery address</label>}
         {field.hint && <p className="mt-1.5 text-[11px] leading-4 text-slate-400">{field.hint}</p>}</div>;
     })}</div>
       {loadError && <p role="alert" className="text-sm text-rose-700">{loadError}</p>}
@@ -146,3 +169,5 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function string(value: unknown, fallback = ""): string { return typeof value === "string" ? value : fallback; }
 function readMessage(payload: unknown, fallback: string): string { if (isRecord(payload) && typeof payload.message === "string") return payload.message; if (isRecord(payload) && Array.isArray(payload.message)) return payload.message.filter((item): item is string => typeof item === "string").join(" "); return fallback; }
+function timeValue(value: unknown): string { return typeof value === "string" && /^\d{2}:\d{2}/.test(value) ? value.slice(0, 5) : ""; }
+function localDateTime(date: Date): string { const pad = (part: number) => String(part).padStart(2, "0"); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`; }

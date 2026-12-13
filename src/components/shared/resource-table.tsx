@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Search, ArrowUpRight, CircleAlert } from "lucide-react";
+import { Search, CircleAlert } from "lucide-react";
 import { MarkNotificationRead } from "@/components/shared/notification-actions";
 
 export type RecordRow = Record<string, unknown>;
@@ -30,7 +30,7 @@ export function ResourceTable({ kind, rows, columns, error = false, linkDetails 
       const relatedCustomer = row.customer && typeof row.customer === "object" && !Array.isArray(row.customer) ? row.customer as Record<string, unknown> : null;
       const id = String(row.id ?? relatedCustomer?.id ?? index);
       const href = kind === "ledger" ? `/ledger/customers/${id}` : `/${kind}/${id}`;
-      return <tr key={id} className="transition hover:bg-slate-50/70">{columns.map((column, columnIndex) => <td key={column.key} className={`max-w-64 truncate px-5 py-4 ${columnIndex === 0 ? "font-medium text-slate-800" : "text-slate-600"}`}>{text(getPath(row, column.key))}</td>)}{linkDetails && <td className="px-5 py-3 text-right">{kind === "notifications" && row.isRead !== true && <MarkNotificationRead id={id}/ >}<Link aria-label={kind === "customers" ? "View customer" : "Open record"} href={href} className={kind === "customers" ? "inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-indigo-700 hover:border-indigo-200 hover:bg-indigo-50" : "inline-flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"}>{kind === "customers" ? "View" : <ArrowUpRight className="size-4"/>}</Link></td>}</tr>;
+      return <tr key={id} className="transition hover:bg-slate-50/70">{columns.map((column, columnIndex) => <td key={column.key} className={`max-w-64 truncate px-5 py-4 ${columnIndex === 0 ? "font-medium text-slate-800" : "text-slate-600"}`}>{text(getPath(row, column.key))}</td>)}{linkDetails && <td className="px-5 py-3 text-right">{kind === "notifications" && row.isRead !== true && <MarkNotificationRead id={id}/ >}<Link aria-label={`View ${kind === "ledger" ? "customer ledger" : kind.endsWith("s") ? kind.slice(0, -1) : kind}`} href={href} className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-indigo-700 hover:border-indigo-200 hover:bg-indigo-50">View</Link></td>}</tr>;
     })}</tbody></table></div> : <div className="px-6 py-16 text-center"><div className="mx-auto grid size-10 place-items-center rounded-full bg-slate-100 text-slate-400"><CircleAlert className="size-5"/></div><p className="mt-3 text-sm font-medium text-slate-700">{error ? "Could not load records" : query ? "No matching records" : "Nothing here yet"}</p><p className="mt-1 text-xs text-slate-400">{error ? "Confirm the backend is running, then reload this page." : query ? "Try a different search term." : "Records will appear once they are added through the supported workflow."}</p>{error && <button onClick={() => location.reload()} className="mt-4 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white">Retry</button>}</div>}
   </div>;
 }

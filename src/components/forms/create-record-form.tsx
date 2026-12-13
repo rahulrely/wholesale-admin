@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, LoaderCircle } from "lucide-react";
 import { capitalizeSelectedFields } from "@/lib/utils";
+import Image from "next/image";
 
 type Field = { name: string; label: string; required?: boolean; type?: string; hint?: string; options?: string[]; maxLength?: number };
 type Choice = { id: string; label: string };
 type RouteChoice = Choice & { deliveryWindowStart: string; deliveryWindowEnd: string };
 const humanReadableFields: Record<string, string[]> = {
   customer: ["name", "outletName", "billingName", "shopAddress", "billingAddress", "state"],
-  product: ["name", "company"],
+  product: ["name", "company", "category", "subcategory"],
   route: ["name"],
   payment: [],
 };
@@ -27,7 +28,7 @@ const forms: Record<string, { title: string; description: string; endpoint: stri
   product: { title: "Add a product", description: "Create a catalog item using its HSN code and GST-inclusive or taxable price.", endpoint: "products", fields: [
     { name: "sku", label: "SKU", required: true }, { name: "name", label: "Product name", required: true }, { name: "company", label: "Brand / company" }, { name: "hsnCode", label: "HSN code", required: true },
     { name: "taxablePrice", label: "Taxable price (₹)", type: "number", hint: "Leave blank if you are entering the final price instead." }, { name: "finalPrice", label: "Selling price including GST (₹)", type: "number", hint: "Enter this instead of taxable price, when known." },
-    { name: "lowStockThreshold", label: "Low stock threshold", type: "number" }, { name: "description", label: "Description" },
+    { name: "lowStockThreshold", label: "Low stock threshold", type: "number" }, { name: "category", label: "Category" }, { name: "subcategory", label: "Subcategory" }, { name: "description", label: "Description" },
   ] },
   payment: { title: "Record a payment", description: "Record a collection for a customer. The backend updates the ledger and linked invoice where applicable.", endpoint: "payments", fields: [
     { name: "customerId", label: "Customer", required: true, type: "select" }, { name: "amount", label: "Amount (₹)", required: true, type: "number" },
@@ -53,6 +54,9 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
   const [choices, setChoices] = useState<Choice[]>([]);
   const [routeChoices, setRouteChoices] = useState<RouteChoice[]>([]);
   const [loadError, setLoadError] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const imageUrl = useRef<string | null>(null);
   const listPath = kind === "customer" ? "/customers" : kind === "product" ? "/products" : kind === "payment" ? "/payments" : "/routes";
 
   useEffect(() => {
@@ -72,6 +76,9 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
     }).catch(() => { if (active) setLoadError(kind === "payment" ? "Customers could not be loaded. Retry when the customer service is available." : "Delivery routes could not be loaded. You can still create a customer without a default route."); });
     return () => { active = false; };
   }, [kind]);
+
+  useEffect(() => () => { if (imageUrl.current) URL.revokeObjectURL(imageUrl.current); }, []);
+  function selectImage(file: File | null) { if (imageUrl.current) URL.revokeObjectURL(imageUrl.current); imageUrl.current = file ? URL.createObjectURL(file) : null; setImageFile(file); setImagePreview(imageUrl.current ?? ""); }
 
   function changeField(name: string, value: string) {
     setValues(current => {
@@ -101,16 +108,39 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
       } else if (field.name === "paidAt") body[field.name] = new Date(value).toISOString();
       else body[field.name] = value;
     }
-    if (kind === "product" && !body.finalPrice && !body.taxablePrice) { setError("Enter a taxable price or a selling price."); return; }
+    if (kind === "product" && body.finalPrice === undefined && body.taxablePrice === undefined) { setError("Enter a taxable price or a selling price."); return; }
     if (kind === "payment" && Number(body.amount) <= 0) { setError("Payment amount must be greater than zero."); return; }
     if (kind === "customer" && String(body.initialPassword ?? "").length < 12) { setError("Initial password must contain at least 12 characters."); return; }
     if (kind === "customer" && (!body.state || !/^\d{2}$/.test(String(body.stateCode)))) { setError("Enter a state and a two-digit state code."); return; }
+    if (kind === "product") {
+      const layerFields = ["layerAName", "layerBName", "layerCName", "layerCPerLayerB", "layerBPerLayerA"];
+      const supplied = layerFields.filter(field => String(values[field] ?? "").trim());
+      if (supplied.length && supplied.length !== layerFields.length) { setError("Complete all five quantity configuration fields, or leave them all blank."); return; }
+      if (supplied.length) {
+        const names = layerFields.slice(0, 3).map(field => String(values[field]).trim().toLocaleLowerCase());
+        if (new Set(names).size !== 3) { setError("Quantity unit names must be distinct."); return; }
+        if (!["layerCPerLayerB", "layerBPerLayerA"].every(field => /^\d+$/.test(values[field] ?? "") && Number.isSafeInteger(Number(values[field])) && Number(values[field]) > 0)) { setError("Conversion factors must be positive whole numbers."); return; }
+      }
+      if (imageFile && !["image/jpeg", "image/png", "image/webp"].includes(imageFile.type)) { setError("Choose a JPEG, PNG, or WebP image."); return; }
+      if (imageFile && imageFile.size > 5 * 1024 * 1024) { setError("Product images must be 5 MB or smaller."); return; }
+    }
     setBusy(true);
     try {
       const requestBody = capitalizeSelectedFields(body, humanReadableFields[kind] ?? []);
+      if (kind === "product") for (const field of ["layerAName", "layerBName", "layerCName", "layerCPerLayerB", "layerBPerLayerA"]) { const value = values[field]?.trim(); if (value) requestBody[field] = field.endsWith("Name") ? value : Number(value); }
       const description = typeof requestBody.description === "string" ? requestBody.description : "";
       if (kind === "route") delete requestBody.description;
-      const response = await fetch(`/api/backend/${spec.endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requestBody) });
+      let bodyToSend: BodyInit = JSON.stringify(requestBody);
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (kind === "product") {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(requestBody)) form.append(key, String(value));
+        if (imageFile) form.append("image", imageFile);
+        bodyToSend = form;
+        // Browser supplies the multipart boundary; do not set Content-Type.
+        Object.keys(headers).forEach(key => delete (headers as Record<string, string>)[key]);
+      }
+      const response = await fetch(`/api/backend/${spec.endpoint}`, { method: "POST", headers, body: bodyToSend });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) { setError(readMessage(result, "The record could not be saved. Check the values and try again.")); return; }
 
@@ -139,7 +169,7 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
 
   return <div className="mx-auto max-w-3xl"><Link href={listPath} className="text-sm text-slate-500 hover:text-indigo-600">← Back to list</Link><div className="mt-5 rounded-2xl border border-slate-200/80 bg-white shadow-sm">
     <div className="border-b border-slate-100 px-6 py-5"><p className="text-xs font-medium uppercase tracking-wider text-indigo-600">Create record</p><h2 className="mt-1 text-xl font-semibold text-slate-900">{spec.title}</h2><p className="mt-1.5 text-sm text-slate-500">{spec.description}</p></div>
-    <form onSubmit={submit} className="space-y-5 p-6"><div className="grid gap-5 sm:grid-cols-2">{spec.fields.map(field => {
+    <form onSubmit={submit} className="space-y-5 p-6">{kind === "product" && <section className="rounded-xl border border-slate-200 p-4"><h3 className="text-sm font-semibold text-slate-800">Product image</h3><div className="mt-3 flex flex-wrap items-center gap-4">{imagePreview ? <Image src={imagePreview} alt="Product preview" width={96} height={96} unoptimized className="size-24 rounded-lg border border-slate-200 object-cover"/> : <div className="grid size-24 place-items-center rounded-lg bg-slate-100 text-xs text-slate-400">No image</div>}<div><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => selectImage(event.target.files?.[0] ?? null)} className="block max-w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700"/><p className="mt-1 text-xs text-slate-400">JPEG, PNG, or WebP · up to 5 MB. Uploads through the backend.</p>{imageFile && <button type="button" onClick={() => selectImage(null)} className="mt-2 text-xs font-semibold text-rose-700">Remove selected image</button>}</div></div></section>}<div className="grid gap-5 sm:grid-cols-2">{spec.fields.map(field => {
       const fieldChoices = field.name === "defaultRouteId" ? routeChoices : choices;
       const wide = field.name.toLowerCase().includes("address") || field.name === "description";
       const sameName = field.name === "billingName";
@@ -153,7 +183,7 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
         {sameName && <label className="mt-2 flex items-center gap-2 text-xs font-normal text-slate-600"><input type="checkbox" checked={billingNameSameAsContact} onChange={event => { const checked = event.target.checked; setBillingNameSameAsContact(checked); if (checked) setValues(current => ({ ...current, billingName: current.name ?? "" })); }} className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"/>Same as owner / contact name</label>}
         {sameAddress && <label className="mt-2 flex items-center gap-2 text-xs font-normal text-slate-600"><input type="checkbox" checked={billingAddressSameAsShop} onChange={event => { const checked = event.target.checked; setBillingAddressSameAsShop(checked); if (checked) setValues(current => ({ ...current, billingAddress: current.shopAddress ?? "" })); }} className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"/>Same as shop / delivery address</label>}
         {field.hint && <p className="mt-1.5 text-[11px] leading-4 text-slate-400">{field.hint}</p>}</div>;
-    })}</div>
+    })}</div>{kind === "product" && <section className="space-y-4 rounded-xl border border-slate-200 p-4"><div><h3 className="text-sm font-semibold text-slate-800">Quantity Configuration</h3><p className="mt-1 text-xs text-slate-500">Optional. Inventory is stored in the smallest unit.</p></div><div className="grid gap-4 sm:grid-cols-3">{([["layerAName","Largest unit"],["layerBName","Intermediate unit"],["layerCName","Smallest unit"]] as const).map(([name,label]) => <label key={name} className="text-xs font-medium text-slate-600">{label}<input value={values[name]??""} onChange={event => changeField(name,event.target.value)} maxLength={40} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" placeholder={label}/></label>)}</div><div className="grid gap-4 sm:grid-cols-2">{([["layerCPerLayerB","Smallest units per intermediate unit"],["layerBPerLayerA","Intermediate units per largest unit"]] as const).map(([name,label]) => <label key={name} className="text-xs font-medium text-slate-600">{label}<input type="number" min="1" step="1" value={values[name]??""} onChange={event => changeField(name,event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"/></label>)}</div>{values.layerAName&&values.layerBName&&values.layerCName&&values.layerCPerLayerB&&values.layerBPerLayerA&&<div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><p className="font-semibold text-slate-700">Conversion preview</p><p className="mt-1">1 {values.layerBName} = {values.layerCPerLayerB} {values.layerCName}</p><p>1 {values.layerAName} = {values.layerBPerLayerA} {values.layerBName} = {Number(values.layerCPerLayerB)*Number(values.layerBPerLayerA)} {values.layerCName}</p></div>}</section>}
       {loadError && <p role="alert" className="text-sm text-rose-700">{loadError}</p>}
       {notice && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">{notice}{createdPath && <Link href={createdPath} className="ml-2 font-semibold underline">Open created record</Link>}</div>}
       {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</p>}

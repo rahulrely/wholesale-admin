@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, LoaderCircle } from "lucide-react";
-import { capitalizeSelectedFields, capitalizeWords } from "@/lib/utils";
+import { capitalizeSelectedFields } from "@/lib/utils";
 
 type Field = { name: string; label: string; required?: boolean; type?: string; hint?: string; options?: string[]; maxLength?: number };
 type Choice = { id: string; label: string };
@@ -108,27 +108,16 @@ export function CreateRecordForm({ kind }: { kind: "customer" | "product" | "pay
     setBusy(true);
     try {
       const requestBody = capitalizeSelectedFields(body, humanReadableFields[kind] ?? []);
-      const state = typeof requestBody.state === "string" ? capitalizeWords(requestBody.state) : "";
-      const stateCode = typeof requestBody.stateCode === "string" ? requestBody.stateCode : "";
       const description = typeof requestBody.description === "string" ? requestBody.description : "";
-      if (kind === "customer") { delete requestBody.state; delete requestBody.stateCode; }
       if (kind === "route") delete requestBody.description;
       const response = await fetch(`/api/backend/${spec.endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requestBody) });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) { setError(readMessage(result, "The record could not be saved. Check the values and try again.")); return; }
 
       if (kind === "customer") {
-        const customer = isRecord(result) && isRecord(result.customer) ? result.customer : null;
-        const customerId = customer && typeof customer.id === "string" ? customer.id : "";
-        if (!customerId) { setCreatedPath(listPath); setNotice("Customer creation succeeded, but the response did not include the customer ID needed to save state. State and state code may be missing. See docs/backend-api-requirements.md."); return; }
-        const stateResponse = await fetch(`/api/backend/customers/${encodeURIComponent(customerId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state, stateCode }) });
-        const saved: unknown = await stateResponse.json().catch(() => null);
-        if (!stateResponse.ok || !isRecord(saved) || saved.state !== state || saved.stateCode !== stateCode) {
-          setCreatedPath(`/customers/${encodeURIComponent(customerId)}`);
-          setNotice("Customer was created, but the backend did not save state and state code. Open the customer record; state persistence needs the API update in docs/backend-api-requirements.md.");
-          return;
-        }
-        router.replace(`/customers/${encodeURIComponent(customerId)}`); router.refresh(); return;
+        const customer = isRecord(result) && isRecord(result.customer) ? result.customer : result;
+        const customerId = isRecord(customer) && typeof customer.id === "string" ? customer.id : "";
+        router.replace(customerId ? `/customers/${encodeURIComponent(customerId)}` : listPath); router.refresh(); return;
       }
 
       if (kind === "route" && description) {

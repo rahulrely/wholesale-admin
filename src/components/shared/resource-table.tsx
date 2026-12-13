@@ -6,7 +6,7 @@ import { Search, CircleAlert } from "lucide-react";
 import { MarkNotificationRead } from "@/components/shared/notification-actions";
 
 export type RecordRow = Record<string, unknown>;
-type Props = { kind: string; rows: RecordRow[]; columns: { key: string; label: string }[]; error?: boolean; linkDetails?: boolean };
+type Props = { kind: string; rows: RecordRow[]; columns: { key: string; label: string }[]; error?: boolean; linkDetails?: boolean; hideSearch?: boolean };
 function text(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Active" : "Inactive";
@@ -21,11 +21,11 @@ function getPath(row: RecordRow, path: string): unknown {
   return path.split(".").reduce<unknown>((value, part) => value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>)[part] : undefined, row);
 }
 
-export function ResourceTable({ kind, rows, columns, error = false, linkDetails = true }: Props) {
+export function ResourceTable({ kind, rows, columns, error = false, linkDetails = true, hideSearch = false }: Props) {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => rows.filter(row => columns.some(column => text(getPath(row, column.key)).toLowerCase().includes(query.toLowerCase()))), [rows, columns, query]);
   return <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_8px_rgba(20,34,64,.025)]">
-    <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-slate-800">{error ? "Service unavailable" : `${rows.length} record${rows.length === 1 ? "" : "s"}`}</p><p className="mt-0.5 text-xs text-slate-400">{error ? "The backend request failed. Check the API and retry." : "Records are loaded from the merchant API."}</p></div><label className="relative block sm:w-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><input aria-label="Search records" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search records…" className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"/></label></div>
+    <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-slate-800">{error ? "Service unavailable" : `${rows.length} record${rows.length === 1 ? "" : "s"}`}</p><p className="mt-0.5 text-xs text-slate-400">{error ? "The backend request failed. Check the API and retry." : "Records are loaded from the merchant API."}</p></div>{!hideSearch && <label className="relative block sm:w-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><input aria-label="Search records" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search records…" className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"/></label>}</div>
     {filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-400"><tr>{columns.map(column => <th key={column.key} className="px-5 py-3">{column.label}</th>)}{linkDetails && <th className="px-5 py-3"> </th>}</tr></thead><tbody className="divide-y divide-slate-100">{filtered.map((row, index) => {
       const relatedCustomer = row.customer && typeof row.customer === "object" && !Array.isArray(row.customer) ? row.customer as Record<string, unknown> : null;
       const id = String(row.id ?? relatedCustomer?.id ?? index);

@@ -46,24 +46,11 @@ export function EditCustomerForm(props: Props) {
     if (!values.state.trim()) { setError("State is required."); return; }
     if (!/^\d{2}$/.test(values.stateCode)) { setError("State code must contain exactly two digits."); return; }
     setBusy(true);
-    const supportedFields = { outletName: values.outletName.trim(), billingName: values.billingName.trim(), shopAddress: values.shopAddress.trim(), billingAddress: values.billingAddress.trim(), defaultRouteId: values.defaultRouteId || null, deliveryWindowStart: values.deliveryWindowStart || null, deliveryWindowEnd: values.deliveryWindowEnd || null, notes: values.notes.trim() };
+    const supportedFields = { outletName: values.outletName.trim(), billingName: values.billingName.trim(), shopAddress: values.shopAddress.trim(), billingAddress: values.billingAddress.trim(), state: values.state.trim(), stateCode: values.stateCode, defaultRouteId: values.defaultRouteId || null, deliveryWindowStart: values.deliveryWindowStart || null, deliveryWindowEnd: values.deliveryWindowEnd || null, notes: values.notes.trim() };
     try {
       const response = await fetch(`/api/backend/customers/${encodeURIComponent(props.customerId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(supportedFields) });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) { setError(message(result, "Customer details could not be saved.")); return; }
-
-      const stateResponse = await fetch(`/api/backend/customers/${encodeURIComponent(props.customerId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: values.state.trim(), stateCode: values.stateCode }) });
-      if (!stateResponse.ok) {
-        setNotice("The other customer details were saved. State and state code were not saved because the backend API does not support those update fields yet. See docs/backend-api-requirements.md.");
-        router.refresh();
-        return;
-      }
-      const saved: unknown = await stateResponse.json().catch(() => null);
-      if (!isRecord(saved) || saved.state !== values.state.trim() || saved.stateCode !== values.stateCode) {
-        setNotice("The other customer details were saved, but the backend did not return the updated state and state code. Verify backend support before relying on them.");
-        router.refresh();
-        return;
-      }
       setNotice("Customer details saved."); router.refresh();
     } catch { setError("The backend service could not be reached."); }
     finally { setBusy(false); }

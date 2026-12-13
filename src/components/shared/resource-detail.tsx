@@ -7,8 +7,8 @@ import { PrintButton } from "@/components/shared/print-button";
 import { InvoiceAction } from "@/components/shared/invoice-action";
 import { ProductActions } from "@/components/shared/product-actions";
 import { DeliveryStatusActions } from "@/components/shared/delivery-status-actions";
-import { EditCustomerForm } from "@/components/forms/edit-customer-form";
 import { EditRouteForm } from "@/components/forms/edit-route-form";
+import { CustomerDetailView } from "@/components/shared/customer-detail-view";
 
 const endpoints: Record<string, (id: string) => string> = { customers: id => `customers/${id}`, products: id => `products/${id}`, orders: id => `orders/${id}`, invoices: id => `invoices/${id}`, payments: id => `payments/${id}`, deliveries: id => `deliveries/${id}`, routes: id => `routes/${id}`, notifications: () => `notifications` };
 type JsonRecord = Record<string, unknown>;
@@ -32,7 +32,7 @@ async function load(kind: string, id: string): Promise<{data: JsonRecord | null;
     }
     if (kind === "customers" && typeof payload.defaultRouteId === "string") {
       const routesResponse = await fetch(`${baseUrl()}/routes`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-      if (routesResponse.ok) { const routes: unknown = await routesResponse.json(); if (Array.isArray(routes)) { const route = routes.find(item => isRecord(item) && item.id === payload.defaultRouteId); if (isRecord(route)) payload.defaultRoute = `${String(route.routeNumber ?? "Route")} · ${String(route.name ?? "")}`; } }
+      if (routesResponse.ok) { const routes: unknown = await routesResponse.json(); if (Array.isArray(routes)) { const route = routes.find(item => isRecord(item) && item.id === payload.defaultRouteId); if (isRecord(route)) payload.defaultRoute = { id: route.id, routeNumber: route.routeNumber, name: route.name }; } }
     }
     const relatedOrder = payload.order;
     if (kind === "deliveries" && isRecord(relatedOrder) && typeof relatedOrder.customerId === "string") {
@@ -48,6 +48,13 @@ export async function ResourceDetail({ kind, id }: { kind: string; id: string })
   const title = String(data?.outletName ?? data?.name ?? data?.orderCode ?? data?.productCode ?? data?.customerCode ?? data?.invoiceNumber ?? data?.title ?? `${kind.slice(0, -1)} details`);
   const invoice = kind === "invoices";
   const items = Array.isArray(data?.items) ? data.items.filter(isRecord) : [];
+  if (kind === "customers") {
+    const route = isRecord(data?.defaultRoute) ? data.defaultRoute : {};
+    const user = isRecord(data?.user) ? data.user : {};
+    const phone = asText(data?.phone ?? data?.mobileNumber ?? data?.mobileNo ?? user.phone ?? user.mobileNumber);
+    const email = asText(data?.email ?? user.email);
+    return failed || !data ? <main className="space-y-5"><div className="rounded-2xl border border-slate-200 bg-white p-10 text-center"><p className="font-medium text-slate-800">{failed ? "Could not load this record" : "Record not found"}</p><p className="mt-1 text-sm text-slate-500">{failed ? "The backend request failed. Please return and retry." : "This record may have been removed."}</p></div></main> : <main className="space-y-5"><CustomerDetailView id={id} customerCode={asText(data.customerCode)} billingName={asText(data.billingName)} outletName={asText(data.outletName)} defaultRouteId={asText(data.defaultRouteId)} routeNumber={asText(route.routeNumber)} routeName={asText(route.name)} isActive={data.isActive === true} shopAddress={asText(data.shopAddress)} billingAddress={asText(data.billingAddress)} state={asText(data.state)} stateCode={asText(data.stateCode)} createdAt={asText(data.createdAt)} updatedAt={asText(data.updatedAt)} phone={phone} email={email} edit={{ outletName: asText(data.outletName), billingName: asText(data.billingName), shopAddress: asText(data.shopAddress), billingAddress: asText(data.billingAddress), state: asText(data.state), stateCode: asText(data.stateCode), defaultRouteId: asText(data.defaultRouteId), deliveryWindowStart: asText(data.deliveryWindowStart), deliveryWindowEnd: asText(data.deliveryWindowEnd), notes: asText(data.notes) }} /></main>;
+  }
   return <main className={`space-y-5 ${invoice ? "invoice-print-root" : ""}`}>
     <div className="print:hidden"><Link href={`/${kind}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-indigo-600"><ArrowLeft className="size-4"/>Back to {kind}</Link></div>
     {failed || !data ? <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center"><p className="font-medium text-slate-800">{failed ? "Could not load this record" : "Record not found"}</p><p className="mt-1 text-sm text-slate-500">{failed ? "The backend request failed. Please return and retry." : "This record may have been removed."}</p></div> : invoice ? <>
@@ -66,7 +73,6 @@ export async function ResourceDetail({ kind, id }: { kind: string; id: string })
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(data).filter(([key, value]) => !/(^id$|Id$|password|token|orderNumber)/i.test(key) && !(kind === "customers" && ["state", "stateCode"].includes(key)) && !(kind === "routes" && key === "description") && typeof value !== "object").map(([key, value]) => <Field key={key} label={key.replace(/([A-Z])/g, " $1")} value={value}/>)}</div>
       {kind === "customers" && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"><Field label="State" value={data.state}/><Field label="State code" value={data.stateCode}/></div>}
       {kind === "routes" && <Field label="Route description" value={data.description}/>}
-      {kind === "customers" && <EditCustomerForm customerId={id} outletName={asText(data.outletName)} billingName={asText(data.billingName)} shopAddress={asText(data.shopAddress)} billingAddress={asText(data.billingAddress)} state={asText(data.state)} stateCode={asText(data.stateCode)} defaultRouteId={asText(data.defaultRouteId)} deliveryWindowStart={asText(data.deliveryWindowStart)} deliveryWindowEnd={asText(data.deliveryWindowEnd)} notes={asText(data.notes)} />}
       {kind === "routes" && <EditRouteForm routeId={id} routeNumber={asText(data.routeNumber)} name={asText(data.name)} deliveryWindowStart={asText(data.deliveryWindowStart)} deliveryWindowEnd={asText(data.deliveryWindowEnd)} description={asText(data.description)} />}
       {kind === "deliveries" && isRecord(data.order) && <Field label="Order code" value={data.order.orderCode}/>}
       {kind === "products" && Array.isArray(data.units) && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-5"><h3 className="font-semibold text-slate-900">Product units and retailer availability</h3>{data.units.length ? <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="border-b border-slate-200 text-xs text-slate-500"><tr>{["Unit", "Conversion", "Price (₹)", "Orderable", "Active"].map(label => <th key={label} className="px-3 py-3">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{data.units.filter(isRecord).map((unit, index) => <tr key={String(unit.id ?? index)}><td className="px-3 py-3 font-medium">{valueText(unit.unitName)}</td><td className="px-3 py-3">{valueText(unit.conversionFactor)}</td><td className="px-3 py-3">{money(unit.sellingPrice)}</td><td className="px-3 py-3">{valueText(unit.isOrderable)}</td><td className="px-3 py-3">{valueText(unit.isActive)}</td></tr>)}</tbody></table></div> : <p className="mt-4 text-sm text-slate-500">No product units are configured.</p>}</section>}

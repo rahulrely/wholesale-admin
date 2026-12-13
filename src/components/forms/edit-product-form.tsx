@@ -23,12 +23,13 @@ export function EditProductForm({ product }: { product: Product }) {
   const [removeImage, setRemoveImage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   useEffect(() => () => { if (previewUrl.current) URL.revokeObjectURL(previewUrl.current); }, []);
   function selectImage(file: File | null) { if (previewUrl.current) URL.revokeObjectURL(previewUrl.current); previewUrl.current = file ? URL.createObjectURL(file) : null; setImage(file); setPreview(file ? previewUrl.current : product.imageUrl); setRemoveImage(false); }
   function setField(key: string, value: string) { setValues(current => ({ ...current, [key]: value })); }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError("");
+    event.preventDefault(); setError(""); setNotice("");
     if (image && !["image/jpeg", "image/png", "image/webp"].includes(image.type)) { setError("Choose a JPEG, PNG, or WebP image."); return; }
     if (image && image.size > 5 * 1024 * 1024) { setError("Product images must be 5 MB or smaller."); return; }
     const layer = {
@@ -61,7 +62,7 @@ export function EditProductForm({ product }: { product: Product }) {
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) { setError(message(result)); return; }
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current); previewUrl.current = null;
-      router.refresh(); setImage(null); setRemoveImage(false); setPreview(isRecord(result) && typeof result.imageUrl === "string" ? result.imageUrl : removeImage ? null : product.imageUrl);
+      router.refresh(); setImage(null); setRemoveImage(false); setPreview(isRecord(result) && typeof result.imageUrl === "string" ? result.imageUrl : removeImage ? null : product.imageUrl); setNotice("Product updated successfully.");
     } catch { setError("The product service is unavailable. Your changes are still here; retry when ready."); }
     finally { setBusy(false); }
   }
@@ -70,7 +71,7 @@ export function EditProductForm({ product }: { product: Product }) {
     <form onSubmit={submit} className="mt-5 space-y-5"><div><p className="text-sm font-medium text-slate-700">Product image</p>{display}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => selectImage(event.target.files?.[0] ?? null)}/> <span className="ml-2 text-xs text-slate-500">JPEG, PNG, or WebP · up to 5 MB</span><div className="mt-2 flex gap-3">{image && <button type="button" onClick={() => selectImage(null)} className="text-xs font-medium text-indigo-700">Keep current image</button>}{product.imageUrl && !removeImage && <button type="button" onClick={() => { selectImage(null); setRemoveImage(true); setPreview(null); }} className="text-xs font-medium text-rose-700">Remove image</button>}</div></div>
       <div className="grid gap-4 sm:grid-cols-2">{fields.map(key => <label key={key} className={`block text-sm font-medium text-slate-700 ${key === "description" ? "sm:col-span-2" : ""}`}>{labels[key]}{key === "description" ? <textarea rows={3} value={values[key]} onChange={event => setField(key, event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"/> : <input type={key === "taxablePrice" || key === "lowStockThreshold" ? "number" : "text"} min={key === "taxablePrice" || key === "lowStockThreshold" ? "0" : undefined} step={key === "taxablePrice" ? "0.01" : key === "lowStockThreshold" ? "any" : undefined} value={values[key]} onChange={event => setField(key, event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"/>}</label>)}</div>
       <div className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-800">Quantity Configuration</h4><p className="mt-1 text-xs text-slate-500">Leave all fields blank to keep legacy products unconfigured. Changing configured units may be blocked when stock, orders, or saved prices exist.</p><div className="mt-3 grid gap-3 sm:grid-cols-3">{(["layerAName", "layerBName", "layerCName"] as const).map((key, index) => <label key={key} className="text-xs text-slate-600">{["Largest unit", "Intermediate unit", "Smallest unit"][index]}<input value={values[key]} onChange={event => setField(key, event.target.value)} maxLength={40} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm"/></label>)}</div><div className="mt-3 grid gap-3 sm:grid-cols-2">{(["layerCPerLayerB", "layerBPerLayerA"] as const).map((key, index) => <label key={key} className="text-xs text-slate-600">{index === 0 ? "Smallest units per intermediate unit" : "Intermediate units per largest unit"}<input type="number" min="1" step="1" value={values[key]} onChange={event => setField(key, event.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm"/></label>)}</div>{values.layerAName && values.layerBName && values.layerCName && values.layerCPerLayerB && values.layerBPerLayerA && <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">1 {values.layerBName} = {values.layerCPerLayerB} {values.layerCName}<br/>1 {values.layerAName} = {values.layerBPerLayerA} {values.layerBName} = {Number(values.layerCPerLayerB)*Number(values.layerBPerLayerA)} {values.layerCName}</div>}</div>
-      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}<div className="flex justify-end"><button disabled={busy} className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : "Save product"}</button></div>
+      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}{notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}<div className="flex justify-end"><button disabled={busy} className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : "Save product"}</button></div>
     </form>
   </section>;
 }

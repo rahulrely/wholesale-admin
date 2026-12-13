@@ -53,3 +53,4 @@ export async function GET(request: Request, context: Context) { return forward(r
 export async function POST(request: Request, context: Context) { return forward(request, (await context.params).path, "POST"); }
 export async function PATCH(request: Request, context: Context) { return forward(request, (await context.params).path, "PATCH"); }
 export async function PUT(request: Request, context: Context) { return forward(request, (await context.params).path, "PUT"); }
+export async function DELETE(request: Request, context: Context) { return forward(request, (await context.params).path, "DELETE"); }

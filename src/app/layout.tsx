@@ -6,7 +6,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Octen | Merchant operations",
-  description: "Wholesale operations, customer credit, and deliveries in one place.",
+  description:
+    "Wholesale operations, customer credit, and deliveries in one place.",
   manifest: "/site.webmanifest",
   icons: {
     icon: [
@@ -23,7 +24,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className="h-full antialiased">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
         <link
           href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@14..144,400..700&display=swap"
           rel="stylesheet"

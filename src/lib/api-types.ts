@@ -46,7 +46,6 @@ export interface AdminOrderItem {
   customerSpecialPrice: DecimalString | null;
   suggestedUnitPrice: DecimalString;
   hasCustomerSpecialPrice: boolean;
-  hsnCodeSnapshot: string | null;
   gstRateSnapshot: DecimalString | null;
   createdAt: string;
   updatedAt: string;
@@ -97,15 +96,17 @@ export interface ProductWithQuantityAndImage {
   imageUrl: string | null;
   sellingPrice: DecimalString;
   gstRate: DecimalString;
-  hsnCode: string;
   stockQuantity: DecimalString;
   stockQuantityBase: DecimalString;
   lowStockThreshold: DecimalString;
-  hsnDescription: string | null;
-  hsnCategory: string | null;
   quantityConfiguration: ProductQuantityConfiguration | null;
   stockBreakdown: { layerA: number; layerB: number; layerC: number } | null;
   units: ProductUnit[];
+}
+
+export interface ProductTaxFields {
+  gstRate: DecimalString;
+  sellingPrice: DecimalString;
 }
 
 export interface ProductCatalogItem extends ProductWithQuantityAndImage {

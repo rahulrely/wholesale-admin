@@ -1,8 +1,12 @@
-'use client';
+"use client";
 
-import { use, useEffect } from 'react';
+import { use, useEffect } from "react";
 
-export default function PrintTicketPage({ params }: { params: Promise<{ id: string }> }) {
+export default function PrintTicketPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   use(params);
   // Trigger print dialog once the DOM is fully rendered
   useEffect(() => {
@@ -41,7 +45,9 @@ export default function PrintTicketPage({ params }: { params: Promise<{ id: stri
             padding: 0;
           }
           /* Hide standard layout headers/footers if any exist */
-          header, footer, nav {
+          header,
+          footer,
+          nav {
             display: none !important;
           }
           @page {

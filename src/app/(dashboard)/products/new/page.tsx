@@ -1,2 +1,4 @@
 import { CreateRecordForm } from "@/components/forms/create-record-form";
-export default function Page(){return <CreateRecordForm kind="product"/>;}
+export default function Page() {
+  return <CreateRecordForm kind="product" />;
+}

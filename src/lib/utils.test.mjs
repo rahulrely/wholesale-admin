@@ -15,11 +15,18 @@ test("capitalizes lowercase names, shops, companies, products, and addresses", (
     ["coca-cola", "Coca-Cola"],
     ["john o'connor", "John O'Connor"],
   ];
-  for (const [input, expected] of cases) assert.equal(capitalizeWords(input), expected, input);
+  for (const [input, expected] of cases)
+    assert.equal(capitalizeWords(input), expected, input);
 });
 
 test("preserves acronyms and intentional mixed-case brands", () => {
-  for (const value of ["ABC Enterprises", "HDFC Bank", "iPhone 16 Pro", "eBay", "McDonald's"]) {
+  for (const value of [
+    "ABC Enterprises",
+    "HDFC Bank",
+    "iPhone 16 Pro",
+    "eBay",
+    "McDonald's",
+  ]) {
     assert.equal(capitalizeWords(value), value);
   }
 });
@@ -27,7 +34,10 @@ test("preserves acronyms and intentional mixed-case brands", () => {
 test("supports Unicode and keeps multiline address formatting", () => {
   assert.equal(capitalizeWords("álvaro núñez"), "Álvaro Núñez");
   assert.equal(capitalizeWords("κόσμος Αθήνα"), "Κόσμος Αθήνα");
-  assert.equal(capitalizeWords("flat 204,\ngreen park colony\n near main road "), "Flat 204,\nGreen Park Colony\n Near Main Road");
+  assert.equal(
+    capitalizeWords("flat 204,\ngreen park colony\n near main road "),
+    "Flat 204,\nGreen Park Colony\n Near Main Road",
+  );
 });
 
 test("trims outer whitespace and is idempotent for empty and normalized values", () => {
@@ -55,9 +65,12 @@ test("normalizes only explicitly selected string fields", () => {
     nullable: null,
     missing: undefined,
   };
-  assert.deepEqual(capitalizeSelectedFields(payload, ["customerName", "billingAddress"]), {
-    ...payload,
-    customerName: "Rahul Kumar",
-    billingAddress: "Flat 204, Green Park Colony",
-  });
+  assert.deepEqual(
+    capitalizeSelectedFields(payload, ["customerName", "billingAddress"]),
+    {
+      ...payload,
+      customerName: "Rahul Kumar",
+      billingAddress: "Flat 204, Green Park Colony",
+    },
+  );
 });

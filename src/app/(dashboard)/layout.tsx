@@ -5,7 +5,12 @@ import type { ReactNode } from "react";
 
 export const instant = false;
 
-export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const user=await getMerchantUser(); if(!user)redirect("/login");
+export default async function DashboardLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const user = await getMerchantUser();
+  if (!user) redirect("/login");
   return <DashboardShell user={user}>{children}</DashboardShell>;
 }

@@ -84,7 +84,7 @@ const configs: Record<
     endpoint: "payments",
     columns: [
       { key: "externalReference", label: "Reference" },
-      { key: "customerCode", label: "Customer code" },
+      { key: "billingName", label: "Billing name" },
       { key: "paidAt", label: "Date" },
       { key: "amount", label: "Amount (₹)" },
       { key: "method", label: "Method" },
@@ -323,7 +323,7 @@ export async function ResourcePage({
     }
   }
   const [customerRows, routeRows] = await Promise.all([
-    ["invoices", "orders", "ledger"].includes(kind)
+    ["invoices", "orders", "ledger", "payments"].includes(kind)
       ? readOptions("customers", token)
       : Promise.resolve([]),
     ["customers", "orders"].includes(kind)
@@ -361,6 +361,26 @@ export async function ResourcePage({
             user.phone ??
             user.mobileNumber,
         },
+      };
+    });
+  }
+  if (["invoices", "payments"].includes(kind) && customerRows.length) {
+    const customersById = new Map(
+      customerRows
+        .filter((row) => typeof row.id === "string")
+        .map((row) => [String(row.id), row]),
+    );
+    records = records.map((row) => {
+      const related =
+        row.customer && typeof row.customer === "object" && !Array.isArray(row.customer)
+          ? (row.customer as Record<string, unknown>)
+          : {};
+      const customerId = related.id ?? row.customerId;
+      const customer = customersById.get(String(customerId));
+      return {
+        ...row,
+        billingName:
+          row.billingNameSnapshot ?? row.billingName ?? related.billingName ?? customer?.billingName ?? null,
       };
     });
   }

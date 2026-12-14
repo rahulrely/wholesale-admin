@@ -9,9 +9,11 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function message(value: unknown) {
-  return isRecord(value) && typeof value.message === "string"
+  const text = isRecord(value) && typeof value.message === "string"
     ? value.message
     : "Notification could not be sent.";
+  if (/Cannot POST\s+\/api\/v1\/notifications\/customers\//i.test(text)) return "The backend does not currently expose the customer notification endpoint. See docs/backend-api-requirements.md.";
+  return text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, "[record id]");
 }
 
 export function RouteDeliveryNotification({
@@ -92,7 +94,7 @@ export function RouteDeliveryNotification({
               type: "DELIVERY_UPDATE",
               title: title.trim(),
               body: body.trim(),
-              data: { routeId, routeNumber, routeName },
+              data: { event: "ROUTE_DELIVERY_UPDATE", routeId, routeNumber, routeName },
             }),
           },
         );

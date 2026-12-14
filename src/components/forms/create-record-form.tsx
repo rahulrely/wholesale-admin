@@ -21,6 +21,7 @@ type RouteChoice = Choice & {
   deliveryWindowStart: string;
   deliveryWindowEnd: string;
 };
+type InvoiceChoice = Choice & { balanceDue: string };
 const humanReadableFields: Record<string, string[]> = {
   customer: [
     "name",
@@ -128,6 +129,7 @@ const forms: Record<
     endpoint: "payments",
     fields: [
       { name: "customerId", label: "Customer", required: true, type: "select" },
+      { name: "invoiceId", label: "Apply payment to invoice (optional)", type: "select" },
       { name: "amount", label: "Amount (₹)", required: true, type: "number" },
       {
         name: "method",
@@ -192,6 +194,8 @@ export function CreateRecordForm({
     useState(false);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [routeChoices, setRouteChoices] = useState<RouteChoice[]>([]);
+  const [invoiceChoices, setInvoiceChoices] = useState<InvoiceChoice[]>([]);
+  const [invoiceLoadError, setInvoiceLoadError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
@@ -257,6 +261,34 @@ export function CreateRecordForm({
       active = false;
     };
   }, [kind]);
+
+  useEffect(() => {
+    if (kind !== "payment" || !values.customerId) {
+      setInvoiceChoices([]);
+      setInvoiceLoadError("");
+      return;
+    }
+    let active = true;
+    setInvoiceChoices([]);
+    setInvoiceLoadError("");
+    fetch(`/api/backend/invoices?paymentStatus=DUE&customerId=${encodeURIComponent(values.customerId)}`)
+      .then(async (response) => {
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(payload)) throw new Error(readMessage(payload, "Open invoices could not be loaded."));
+        const options = payload.filter(isRecord).flatMap((row): InvoiceChoice[] => {
+          const invoiceId = string(row.id);
+          const number = string(row.invoiceNumber);
+          const gross = Number(row.grandTotal ?? row.totalAmount);
+          const paid = Number(row.amountPaid ?? 0);
+          const due = Number(row.balanceDue ?? (Number.isFinite(gross) ? gross - paid : NaN));
+          if (!invoiceId || !number || !Number.isFinite(due) || due <= 0) return [];
+          return [{ id: invoiceId, label: `${number} · Due ₹${due.toFixed(2)}`, balanceDue: due.toFixed(2) }];
+        });
+        if (active) setInvoiceChoices(options);
+      })
+      .catch((reason: unknown) => { if (active) setInvoiceLoadError(reason instanceof Error ? reason.message : "Open invoices could not be loaded."); })
+    return () => { active = false; };
+  }, [kind, values.customerId]);
 
   useEffect(
     () => () => {
@@ -343,6 +375,17 @@ export function CreateRecordForm({
     if (kind === "payment" && Number(body.amount) <= 0) {
       setError("Payment amount must be greater than zero.");
       return;
+    }
+    if (kind === "payment" && values.invoiceId) {
+      const selectedInvoice = invoiceChoices.find((invoice) => invoice.id === values.invoiceId);
+      if (!selectedInvoice) {
+        setError("The selected invoice is no longer available. Refresh the invoice list and retry.");
+        return;
+      }
+      if (Number(body.amount) > Number(selectedInvoice.balanceDue)) {
+        setError(`Payment cannot exceed this invoice’s outstanding balance of ₹${selectedInvoice.balanceDue}.`);
+        return;
+      }
     }
     if (kind === "customer" && String(body.initialPassword ?? "").length < 12) {
       setError("Initial password must contain at least 12 characters.");
@@ -576,7 +619,7 @@ export function CreateRecordForm({
           <div className="grid gap-5 sm:grid-cols-2">
             {spec.fields.map((field) => {
               const fieldChoices =
-                field.name === "defaultRouteId" ? routeChoices : choices;
+                field.name === "defaultRouteId" ? routeChoices : field.name === "invoiceId" ? invoiceChoices : choices;
               const wide =
                 field.name.toLowerCase().includes("address") ||
                 field.name === "description";
@@ -607,6 +650,7 @@ export function CreateRecordForm({
                           : setValues((current) => ({
                               ...current,
                               [field.name]: event.target.value,
+                              ...(field.name === "customerId" ? { invoiceId: "" } : {}),
                             }))
                       }
                       className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
@@ -620,12 +664,19 @@ export function CreateRecordForm({
                         <option key={option} value={option}>
                           {field.options
                             ? option
+                          : field.name === "invoiceId"
+                            ? (invoiceChoices.find((choice) => choice.id === option)?.label ?? "Invoice unavailable")
                             : (fieldChoices.find(
                                 (choice) => choice.id === option,
                               )?.label ?? "Route unavailable")}
                         </option>
                       ))}
                     </select>
+                  ) : field.type === "datetime-local" ? (
+                    <div className="flex gap-2">
+                      <input id={field.name} type="datetime-local" value={values[field.name] ?? ""} onChange={(event) => changeField(field.name, event.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" />
+                      <button type="button" onClick={() => changeField(field.name, localDateTime(new Date()))} className="h-10 shrink-0 rounded-lg border border-slate-200 px-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50">Today</button>
+                    </div>
                   ) : field.type === "textarea" ? (
                     <textarea
                       id={field.name}
@@ -640,27 +691,6 @@ export function CreateRecordForm({
                       rows={3}
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                     />
-                  ) : field.type === "datetime-local" ? (
-                    <div className="flex gap-2">
-                      <input
-                        id={field.name}
-                        type="datetime-local"
-                        value={values[field.name] ?? ""}
-                        onChange={(event) =>
-                          changeField(field.name, event.target.value)
-                        }
-                        className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          changeField(field.name, localDateTime(new Date()))
-                        }
-                        className="h-10 shrink-0 rounded-lg border border-slate-200 px-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
-                      >
-                        Today
-                      </button>
-                    </div>
                   ) : (
                     <input
                       id={field.name}
@@ -690,6 +720,7 @@ export function CreateRecordForm({
                       className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100"
                     />
                   )}
+                  {field.name === "invoiceId" && invoiceLoadError && <p role="alert" className="mt-1 text-xs text-rose-700">{invoiceLoadError}</p>}
                   {sameName && (
                     <label className="mt-2 flex items-center gap-2 text-xs font-normal text-slate-600">
                       <input

@@ -71,7 +71,7 @@ const configs: Record<
     endpoint: "invoices",
     columns: [
       { key: "invoiceNumber", label: "Invoice" },
-      { key: "customerCode", label: "Customer code" },
+      { key: "billingName", label: "Billing name" },
       { key: "orderCode", label: "Order code" },
       { key: "issuedAt", label: "Issued" },
       { key: "totalAmount", label: "Total (₹)" },
@@ -264,11 +264,11 @@ export async function ResourcePage({
   if (kind === "invoices") {
     records = records.map((row) => ({
       ...row,
-      customerCode:
-        row.customerCodeSnapshot ??
-        row.customerCode ??
+      billingName:
+        row.billingNameSnapshot ??
+        row.billingName ??
         (row.customer && typeof row.customer === "object"
-          ? (row.customer as Record<string, unknown>).customerCode
+          ? (row.customer as Record<string, unknown>).billingName
           : null),
       orderCode:
         row.orderCodeSnapshot ??
@@ -279,6 +279,18 @@ export async function ResourcePage({
       issuedAt: row.invoiceDate ?? row.issuedAt ?? row.createdAt,
       totalAmount: row.grandTotal ?? row.totalAmount,
     }));
+  }
+  if (["customers", "products", "invoices", "payments"].includes(kind)) {
+    const dateFor = (row: RecordRow) => {
+      const raw = kind === "invoices"
+        ? row.createdAt ?? row.issuedAt ?? row.invoiceDate
+        : kind === "payments"
+          ? row.createdAt ?? row.paidAt
+          : row.createdAt;
+      const time = typeof raw === "string" ? Date.parse(raw) : NaN;
+      return Number.isFinite(time) ? time : 0;
+    };
+    records = [...records].sort((left, right) => dateFor(right) - dateFor(left));
   }
   if (["orders", "deliveries"].includes(kind) && token && !failed) {
     try {

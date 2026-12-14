@@ -22,15 +22,15 @@ function money(value: number): string {
   }).format(value);
 }
 function message(value: unknown): string {
-  if (!isRecord(value)) return "The reminder could not be sent.";
-  if (typeof value.message === "string") return value.message;
-  if (Array.isArray(value.message))
-    return value.message
+  let text = "The reminder could not be sent.";
+  if (isRecord(value) && typeof value.message === "string") text = value.message;
+  else if (isRecord(value) && Array.isArray(value.message))
+    text = value.message
       .filter((item): item is string => typeof item === "string")
       .join(" ");
-  if (isRecord(value.error) && typeof value.error.message === "string")
-    return value.error.message;
-  return "The reminder could not be sent.";
+  else if (isRecord(value) && isRecord(value.error) && typeof value.error.message === "string") text = value.error.message;
+  if (/Cannot POST\s+\/api\/v1\/notifications\/customers\//i.test(text)) return "The backend does not currently expose the customer notification endpoint. See docs/backend-api-requirements.md.";
+  return text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, "[record id]");
 }
 
 async function sendReminder(recipient: DueRecipient): Promise<string | null> {

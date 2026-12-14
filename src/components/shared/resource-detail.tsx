@@ -855,7 +855,13 @@ export async function ResourceDetail({
               <ProductActions id={id} active={data.isActive === true} />
             </>
           )}
-          {kind === "deliveries" && <DeliveryStatusActions id={id} />}
+          {kind === "deliveries" && (
+            <DeliveryStatusActions
+              id={id}
+              status={asText(data.status)}
+              scheduledAt={asText(data.scheduledAt)}
+            />
+          )}
         </>
       )}
     </main>

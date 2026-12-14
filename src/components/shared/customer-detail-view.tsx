@@ -101,7 +101,8 @@ function ContactDialog({ step, onClose, onContinue, onReview, customerId, phone,
 }
 
 function DetailBar({ label, value }: { label: string; value: string }) {
-  return <div className="min-h-19 rounded-xl border border-slate-200/80 bg-white px-4 py-3.5"><p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{label}</p><p className="mt-1.5 wrap-break-word text-sm font-medium text-slate-800">{value || "—"}</p></div>;
+  const phoneLink = label === "Mobile number" && value && value !== "—" ? `tel:${value.trim().startsWith("+") ? value.trim().replace(/[^+\d]/g, "") : `+${value.trim().replace(/\D/g, "")}`}` : null;
+  return <div className="min-h-19 rounded-xl border border-slate-200/80 bg-white px-4 py-3.5"><p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{label}</p><p className="mt-1.5 wrap-break-word text-sm font-medium text-slate-800">{phoneLink ? <a href={phoneLink} className="text-indigo-700 hover:underline">{value}</a> : value || "—"}</p></div>;
 }
 
 function customerAge(value: string): { relative: string; formatted: string } {

@@ -115,6 +115,11 @@ export function OrderDecision({
         Review suggested accepted prices. Saved special prices are optional and
         affect future orders.
       </p>
+      {items.length === 0 && (
+        <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          No order items were returned, so prices cannot be edited or saved as customer special prices. The order detail API must include item IDs and price details; see the backend API requirements.
+        </p>
+      )}
       <form
         onSubmit={(event) => void decide("CONFIRM", event)}
         className="mt-4 space-y-3"
@@ -204,7 +209,7 @@ export function OrderDecision({
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || items.length === 0}
             className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
           >
             {busy && <LoaderCircle className="size-4 animate-spin" />}Confirm

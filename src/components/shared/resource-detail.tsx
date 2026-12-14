@@ -36,40 +36,47 @@ function productQuantityConfiguration(value: unknown): ProductQuantityConfigurat
   if (layerA === undefined || layerB === undefined || (value.layerCPerLayerB !== null && typeof value.layerCPerLayerB !== "number") || (value.layerBPerLayerA !== null && typeof value.layerBPerLayerA !== "number")) return null;
   return { layerCount: Number(value.layerCount) as 1 | 2 | 3, layerA, layerB, layerC: { name: value.layerC.name, baseQuantity: 1 }, layerCPerLayerB: value.layerCPerLayerB, layerBPerLayerA: value.layerBPerLayerA };
 }
-function isAdminOrderItem(value: unknown): value is AdminOrderItem {
-  return (
-    isRecord(value) &&
-    typeof value.id === "string" &&
-    typeof value.orderId === "string" &&
-    typeof value.productId === "string" &&
-    typeof value.productUnitId === "string" &&
-    (typeof value.productCode === "string" || value.productCode === null) &&
-    typeof value.productName === "string" &&
-    typeof value.skuSnapshot === "string" &&
-    typeof value.unitNameSnapshot === "string" &&
-    (typeof value.quantityLayerSnapshot === "string" ||
-      value.quantityLayerSnapshot === null) &&
-    typeof value.quantityLayer === "string" &&
-    typeof value.conversionSnapshot === "string" &&
-    typeof value.quantity === "string" &&
-    typeof value.estimatedUnitPrice === "string" &&
-    typeof value.estimatedLineTotal === "string" &&
-    (typeof value.confirmedQuantity === "string" ||
-      value.confirmedQuantity === null) &&
-    (typeof value.confirmedUnitPrice === "string" ||
-      value.confirmedUnitPrice === null) &&
-    (typeof value.confirmedLineTotal === "string" ||
-      value.confirmedLineTotal === null) &&
-    typeof value.regularUnitPrice === "string" &&
-    (typeof value.customerSpecialPrice === "string" ||
-      value.customerSpecialPrice === null) &&
-    typeof value.suggestedUnitPrice === "string" &&
-    typeof value.hasCustomerSpecialPrice === "boolean" &&
-    (typeof value.gstRateSnapshot === "string" ||
-      value.gstRateSnapshot === null) &&
-    typeof value.createdAt === "string" &&
-    typeof value.updatedAt === "string"
-  );
+function adminOrderItem(value: unknown): AdminOrderItem | null {
+  if (!isRecord(value) || typeof value.id !== "string") return null;
+  const product = isRecord(value.product) ? value.product : {};
+  const unit = isRecord(value.productUnit) ? value.productUnit : {};
+  const text = (...values: unknown[]) => {
+    const found = values.find((item) => typeof item === "string");
+    return typeof found === "string" ? found : "";
+  };
+  const nullableText = (...values: unknown[]) => {
+    const found = values.find((item) => typeof item === "string");
+    return typeof found === "string" ? found : null;
+  };
+  const estimatedUnitPrice = text(value.estimatedUnitPrice, value.unitPrice, value.price, "0");
+  const regularUnitPrice = text(value.regularUnitPrice, estimatedUnitPrice);
+  const specialPrice = nullableText(value.customerSpecialPrice);
+  return {
+    id: value.id,
+    orderId: text(value.orderId),
+    productId: text(value.productId, product.id),
+    productUnitId: text(value.productUnitId, unit.id),
+    productCode: nullableText(value.productCode, value.productCodeSnapshot, product.productCode),
+    productName: text(value.productName, value.productNameSnapshot, product.name, "Product"),
+    skuSnapshot: text(value.skuSnapshot, value.sku, product.sku),
+    unitNameSnapshot: text(value.unitNameSnapshot, value.unitName, unit.unitName, "unit"),
+    quantityLayerSnapshot: nullableText(value.quantityLayerSnapshot, value.quantityLayer),
+    quantityLayer: text(value.quantityLayer, value.quantityLayerSnapshot),
+    conversionSnapshot: text(value.conversionSnapshot, value.conversionFactor, "1"),
+    quantity: text(value.quantity, "0"),
+    estimatedUnitPrice,
+    estimatedLineTotal: text(value.estimatedLineTotal, value.lineTotal, "0"),
+    confirmedQuantity: nullableText(value.confirmedQuantity),
+    confirmedUnitPrice: nullableText(value.confirmedUnitPrice),
+    confirmedLineTotal: nullableText(value.confirmedLineTotal),
+    regularUnitPrice,
+    customerSpecialPrice: specialPrice,
+    suggestedUnitPrice: text(value.suggestedUnitPrice, specialPrice, regularUnitPrice, estimatedUnitPrice),
+    hasCustomerSpecialPrice: typeof value.hasCustomerSpecialPrice === "boolean" ? value.hasCustomerSpecialPrice : specialPrice !== null,
+    gstRateSnapshot: nullableText(value.gstRateSnapshot, value.gstRate),
+    createdAt: text(value.createdAt),
+    updatedAt: text(value.updatedAt),
+  };
 }
 function asText(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -221,10 +228,13 @@ export async function ResourceDetail({
       `${kind.slice(0, -1)} details`,
   );
   const invoice = kind === "invoices";
-  const items = Array.isArray(data?.items) ? data.items.filter(isRecord) : [];
-  const orderItems = Array.isArray(data?.items)
-    ? data.items.filter(isAdminOrderItem)
-    : [];
+  const rawItems = Array.isArray(data?.items)
+    ? data.items
+    : Array.isArray(data?.orderItems)
+      ? data.orderItems
+      : [];
+  const items = rawItems.filter(isRecord);
+  const orderItems = rawItems.map(adminOrderItem).filter((item): item is AdminOrderItem => item !== null);
   if (kind === "customers") {
     const route = isRecord(data?.defaultRoute) ? data.defaultRoute : {};
     const user = isRecord(data?.user) ? data.user : {};

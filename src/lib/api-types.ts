@@ -149,3 +149,13 @@ export interface UpdateCustomerSpecialPriceRequest {
   unitPrice?: number;
   isActive?: boolean;
 }
+
+export interface CustomerPasswordResetChallenge {
+  success: true;
+  resetRequestId: string;
+  otp: string;
+  expiresAt: string;
+  deliveryMethod: string;
+  deliveryTarget: string;
+  message: string;
+}

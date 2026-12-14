@@ -171,7 +171,12 @@ export function CustomerDetailView({
       </section>
 
       <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200/70 pt-4">
-        <CustomerAdminActions customerId={id} isActive={isActive} />
+        <CustomerAdminActions
+          customerId={id}
+          isActive={isActive}
+          customerName={billingName || outletName}
+          phone={phone}
+        />
         <CustomerNotificationForm customerId={id} />
         <button
           type="button"

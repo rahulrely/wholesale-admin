@@ -6,6 +6,8 @@ import Link from "next/link";
 import { AlertCircle, LoaderCircle } from "lucide-react";
 import { capitalizeSelectedFields } from "@/lib/utils";
 import Image from "next/image";
+import { CustomerCreationSuccessDialog } from "@/components/customers/customer-creation-success-dialog";
+import type { CustomerAccountCredentialsData } from "@/types/customer-account";
 
 type Field = {
   name: string;
@@ -188,6 +190,8 @@ export function CreateRecordForm({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [createdPath, setCreatedPath] = useState("");
+  const [customerCredentials, setCustomerCredentials] = useState<CustomerAccountCredentialsData | null>(null);
+  const [createdCustomerCode, setCreatedCustomerCode] = useState("");
   const [billingNameSameAsContact, setBillingNameSameAsContact] =
     useState(false);
   const [billingAddressSameAsShop, setBillingAddressSameAsShop] =
@@ -263,14 +267,8 @@ export function CreateRecordForm({
   }, [kind]);
 
   useEffect(() => {
-    if (kind !== "payment" || !values.customerId) {
-      setInvoiceChoices([]);
-      setInvoiceLoadError("");
-      return;
-    }
+    if (kind !== "payment" || !values.customerId) return;
     let active = true;
-    setInvoiceChoices([]);
-    setInvoiceLoadError("");
     fetch(`/api/backend/invoices?paymentStatus=DUE&customerId=${encodeURIComponent(values.customerId)}`)
       .then(async (response) => {
         const payload: unknown = await response.json().catch(() => null);
@@ -493,16 +491,44 @@ export function CreateRecordForm({
           isRecord(result) && isRecord(result.customer)
             ? result.customer
             : result;
+        const customerRecord = isRecord(customer) ? customer : {};
+        const resultRecord = isRecord(result) ? result : {};
+        const user = isRecord(customerRecord.user) ? customerRecord.user : {};
+        const loginId =
+          string(customerRecord.loginId) ||
+          string(customerRecord.identifier) ||
+          string(resultRecord.loginId) ||
+          string(resultRecord.identifier) ||
+          string(user.loginId) ||
+          string(user.identifier) ||
+          string(user.phone) ||
+          string(user.mobileNumber) ||
+          string(user.email) ||
+          string(customerRecord.phone) ||
+          string(customerRecord.mobileNumber) ||
+          string(customerRecord.mobileNo) ||
+          values.phone ||
+          "";
         const customerId =
-          isRecord(customer) && typeof customer.id === "string"
-            ? customer.id
+          typeof customerRecord.id === "string"
+            ? customerRecord.id
             : "";
-        router.replace(
-          customerId
-            ? `/customers/${encodeURIComponent(customerId)}`
-            : listPath,
-        );
-        router.refresh();
+        const customerCode = string(customerRecord.customerCode);
+        const credentials: CustomerAccountCredentialsData = {
+          loginId,
+          temporaryPassword: values.initialPassword ?? "",
+          outletName: string(customerRecord.outletName, values.outletName ?? ""),
+          shopAddress: string(customerRecord.shopAddress, values.shopAddress ?? ""),
+          billingName: string(customerRecord.billingName, values.billingName ?? ""),
+          billingAddress: string(customerRecord.billingAddress, values.billingAddress ?? ""),
+          mobileNumber: string(customerRecord.phone, string(customerRecord.mobileNumber, string(customerRecord.mobileNo, values.phone ?? ""))),
+          email: string(customerRecord.email, string(user.email, values.email ?? "")) || null,
+          ownerName: string(resultRecord.ownerName, string(customerRecord.ownerName, "OCTEN")),
+        };
+        setValues((current) => ({ ...current, initialPassword: "" }));
+        setCreatedPath(customerId ? `/customers/${encodeURIComponent(customerId)}` : listPath);
+        setCreatedCustomerCode(customerCode);
+        setCustomerCredentials(credentials);
         return;
       }
 
@@ -552,6 +578,7 @@ export function CreateRecordForm({
   }
 
   return (
+    <>
     <div className="mx-auto max-w-3xl">
       <Link
         href={listPath}
@@ -644,15 +671,21 @@ export function CreateRecordForm({
                       id={field.name}
                       required={field.required}
                       value={values[field.name] ?? ""}
-                      onChange={(event) =>
-                        field.name === "defaultRouteId"
-                          ? chooseRoute(event.target.value)
-                          : setValues((current) => ({
+                      onChange={(event) => {
+                        if (field.name === "defaultRouteId") {
+                          chooseRoute(event.target.value);
+                        } else {
+                          if (field.name === "customerId") {
+                            setInvoiceChoices([]);
+                            setInvoiceLoadError("");
+                          }
+                          setValues((current) => ({
                               ...current,
                               [field.name]: event.target.value,
                               ...(field.name === "customerId" ? { invoiceId: "" } : {}),
-                            }))
-                      }
+                            }));
+                        }
+                      }}
                       className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
                     >
                       <option value="">
@@ -906,6 +939,20 @@ export function CreateRecordForm({
         </form>
       </div>
     </div>
+    {customerCredentials && (
+      <CustomerCreationSuccessDialog
+        data={customerCredentials}
+        customerCode={createdCustomerCode}
+        onClose={() => {
+          setCustomerCredentials(null);
+          setCreatedCustomerCode("");
+          const destination = createdPath || listPath;
+          router.replace(destination);
+          router.refresh();
+        }}
+      />
+    )}
+    </>
   );
 }
 

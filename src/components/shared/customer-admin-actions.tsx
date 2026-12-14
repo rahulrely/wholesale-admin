@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, Trash2, RotateCcw, Archive } from "lucide-react";
-import type { CustomerSpecialPrice } from "@/lib/api-types";
+import type { CustomerPasswordResetChallenge, CustomerSpecialPrice } from "@/lib/api-types";
 
 type Price = Pick<
   CustomerSpecialPrice,
@@ -18,13 +19,34 @@ function errorMessage(value: unknown, fallback: string) {
     ? value.message
     : fallback;
 }
+function isPasswordResetChallenge(value: unknown): value is CustomerPasswordResetChallenge {
+  return (
+    isRecord(value) &&
+    value.success === true &&
+    typeof value.resetRequestId === "string" &&
+    typeof value.otp === "string" &&
+    /^\d{6}$/.test(value.otp) &&
+    typeof value.expiresAt === "string" &&
+    typeof value.deliveryMethod === "string" &&
+    typeof value.deliveryTarget === "string" &&
+    typeof value.message === "string"
+  );
+}
+function maskPhone(value: string) {
+  const digits = value.replace(/\D/g, "");
+  return digits ? `******${digits.slice(-4)}` : "Phone number unavailable";
+}
 
 export function CustomerAdminActions({
   customerId,
   isActive,
+  customerName,
+  phone,
 }: {
   customerId: string;
   isActive: boolean;
+  customerName: string;
+  phone: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -37,6 +59,13 @@ export function CustomerAdminActions({
   const [priceError, setPriceError] = useState("");
   const [priceNotice, setPriceNotice] = useState("");
   const [priceBusy, setPriceBusy] = useState("");
+  const [resetStep, setResetStep] = useState<"closed" | "confirm" | "code">("closed");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetExpiresAt, setResetExpiresAt] = useState("");
+  const [resetDeliveryTarget, setResetDeliveryTarget] = useState("");
+  const [resetCopied, setResetCopied] = useState(false);
 
   const loadPrices = useCallback(async () => {
     try {
@@ -191,6 +220,56 @@ export function CustomerAdminActions({
     }
   }
 
+  function closePasswordReset() {
+    setResetStep("closed");
+    setResetOtp("");
+    setResetExpiresAt("");
+    setResetDeliveryTarget("");
+    setResetError("");
+    setResetCopied(false);
+  }
+
+  async function triggerPasswordReset() {
+    if (resetBusy || !isActive) return;
+    setResetBusy(true);
+    setResetError("");
+    setResetCopied(false);
+    // A new request invalidates any previously displayed code.
+    setResetOtp("");
+    setResetExpiresAt("");
+    setResetDeliveryTarget("");
+    try {
+      const response = await fetch(
+        `/api/backend/customers/${encodeURIComponent(customerId)}/password-reset`,
+        { method: "POST" },
+      );
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(errorMessage(payload, "Password reset could not be started."));
+      if (!isPasswordResetChallenge(payload)) {
+        throw new Error("The backend response did not include a usable six-digit reset code. Please retry or contact support.");
+      }
+      setResetOtp(payload.otp);
+      setResetExpiresAt(payload.expiresAt);
+      setResetDeliveryTarget(payload.deliveryTarget);
+      setResetStep("code");
+    } catch (reason) {
+      setResetError(reason instanceof Error ? reason.message : "Password reset could not be started.");
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function copyResetCode() {
+    try {
+      await navigator.clipboard.writeText(resetOtp);
+      setResetCopied(true);
+      setResetError("");
+    } catch {
+      setResetCopied(false);
+      setResetError("Could not copy the code. Select and copy it manually.");
+    }
+  }
+
   const actionText =
     dialog === "archive"
       ? "Archive customer"
@@ -208,6 +287,18 @@ export function CustomerAdminActions({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={!isActive}
+          onClick={() => {
+            setResetError("");
+            setResetStep("confirm");
+          }}
+          title={!isActive ? "Restore the customer before resetting the password." : undefined}
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-amber-300 bg-white px-3.5 text-sm font-medium text-amber-800 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Reset password
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -318,6 +409,51 @@ export function CustomerAdminActions({
           )
         )}
       </section>
+      {resetStep !== "closed" && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/50 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="customer-password-reset-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 id="customer-password-reset-title" className="text-lg font-semibold text-slate-900">
+              {resetStep === "confirm" ? "Reset customer password?" : "One-time reset code"}
+            </h3>
+            {resetStep === "confirm" ? (
+              <>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  Generate a one-time password reset code for <strong>{customerName || "this customer"}</strong> ({maskPhone(phone)}). Any previous code will stop working.
+                </p>
+                <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  The code is not sent by SMS, email, or push notification. Verify the customer through an independent channel and share it securely.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="mt-2 text-sm text-slate-600">Share this code only after verifying the customer through a separate trusted channel.</p>
+                <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <code className="select-all text-3xl font-bold tracking-[0.3em] text-slate-900">{resetOtp}</code>
+                  <button type="button" onClick={() => void copyResetCode()} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">{resetCopied ? "Copied" : "Copy code"}</button>
+                </div>
+                <dl className="mt-3 space-y-1 text-sm text-slate-600">
+                  <div className="flex gap-2"><dt className="font-medium">Destination:</dt><dd>{resetDeliveryTarget || "Unavailable"}</dd></div>
+                  <div className="flex gap-2"><dt className="font-medium">Expires:</dt><dd>{Number.isNaN(Date.parse(resetExpiresAt)) ? resetExpiresAt : new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(resetExpiresAt))}</dd></div>
+                </dl>
+                <p className="mt-3 text-xs text-slate-500">This code is shown only in this panel. Generating another code invalidates it.</p>
+                <Link href="/customers/password-reset" onClick={closePasswordReset} className="mt-3 inline-block text-sm font-semibold text-indigo-700 hover:underline">Continue to password reset</Link>
+              </>
+            )}
+            {resetError && <p role="alert" className="mt-3 text-sm text-rose-700">{resetError}</p>}
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              {resetStep === "code" && (
+                <button type="button" disabled={resetBusy} onClick={() => { setResetError(""); setResetOtp(""); setResetExpiresAt(""); setResetDeliveryTarget(""); setResetCopied(false); setResetStep("confirm"); }} className="mr-auto rounded-lg border border-amber-300 px-4 py-2.5 text-sm font-semibold text-amber-800">Generate new code</button>
+              )}
+              <button type="button" disabled={resetBusy} onClick={closePasswordReset} className="rounded-lg px-4 py-2.5 text-sm text-slate-600">{resetStep === "confirm" ? "Cancel" : "Close and clear code"}</button>
+              {resetStep === "confirm" && (
+                <button type="button" disabled={resetBusy || !isActive} onClick={() => void triggerPasswordReset()} className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+                  {resetBusy && <LoaderCircle className="size-4 animate-spin" />}{resetBusy ? "Generating…" : "Generate reset code"}
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
       {dialog && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">
           <section

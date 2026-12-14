@@ -2,7 +2,10 @@
   "name": "octen-admin",
   "version": "0.1.0",
   "private": true,
-  "author": {"name": "Rahul Singh", "email": "rahul274301@gmail.com"},
+  "author": {
+    "name": "Rahul Singh",
+    "email": "rahul274301@gmail.com"
+  },
   "description": "A Next.js project with Tailwind CSS and TypeScript",
   "scripts": {
     "dev": "next dev",
@@ -15,6 +18,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
     "html-to-image": "^1.11.13",
+    "input-otp": "^1.5.0",
     "lucide-react": "^1.57.0",
     "next": "16.4.1",
     "react": "19.3.0",

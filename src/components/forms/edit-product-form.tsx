@@ -18,6 +18,7 @@ type Product = {
   gstRate: string;
   lowStockThreshold: string;
   imageUrl: string | null;
+  quantityLayerCount: 1 | 2 | 3 | null;
   quantityConfiguration: ProductQuantityConfiguration | null;
 };
 const fields = [
@@ -61,13 +62,14 @@ export function EditProductForm({ product }: { product: Product }) {
     gstRate: product.gstRate,
     finalPrice: product.sellingPrice,
     lowStockThreshold: product.lowStockThreshold,
-    layerAName: product.quantityConfiguration?.layerA.name ?? "",
-    layerBName: product.quantityConfiguration?.layerB.name ?? "",
+    quantityLayerCount: String(product.quantityLayerCount ?? product.quantityConfiguration?.layerCount ?? 1),
+    layerAName: product.quantityConfiguration?.layerA?.name ?? "",
+    layerBName: product.quantityConfiguration?.layerB?.name ?? "",
     layerCName: product.quantityConfiguration?.layerC.name ?? "",
-    layerCPerLayerB: product.quantityConfiguration
+    layerCPerLayerB: product.quantityConfiguration?.layerCPerLayerB != null
       ? String(product.quantityConfiguration.layerCPerLayerB)
       : "",
-    layerBPerLayerA: product.quantityConfiguration
+    layerBPerLayerA: product.quantityConfiguration?.layerBPerLayerA != null
       ? String(product.quantityConfiguration.layerBPerLayerA)
       : "",
   };
@@ -79,6 +81,7 @@ export function EditProductForm({ product }: { product: Product }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState(false);
   useEffect(
     () => () => {
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
@@ -132,39 +135,17 @@ export function EditProductForm({ product }: { product: Product }) {
       );
       return;
     }
-    const layer = {
-      layerAName: values.layerAName,
-      layerBName: values.layerBName,
-      layerCName: values.layerCName,
-      layerCPerLayerB: values.layerCPerLayerB,
-      layerBPerLayerA: values.layerBPerLayerA,
-    };
-    const names = [layer.layerAName, layer.layerBName, layer.layerCName];
-    const layerChanged = Object.entries(layer).some(
-      ([key, value]) => value !== initial[key],
-    );
-    const hasLayer =
-      names.some(Boolean) ||
-      Boolean(layer.layerCPerLayerB || layer.layerBPerLayerA);
-    if (
-      hasLayer &&
-      (names.some((name) => !name.trim()) ||
-        !/^[1-9]\d*$/.test(layer.layerCPerLayerB) ||
-        !/^[1-9]\d*$/.test(layer.layerBPerLayerA) ||
-        new Set(names.map((name) => name.trim().toLocaleLowerCase())).size !==
-          3)
-    ) {
-      setError(
-        "All three distinct unit names and both positive whole-number conversions are required together.",
-      );
-      return;
-    }
-    if (layerChanged && !hasLayer) {
-      setError(
-        "The API does not document clearing a quantity configuration. Enter a full replacement or leave it unchanged.",
-      );
-      return;
-    }
+    const count = Number(values.quantityLayerCount);
+    const oldCount = product.quantityLayerCount ?? product.quantityConfiguration?.layerCount ?? 1;
+    const layer = { layerAName: values.layerAName.trim(), layerBName: values.layerBName.trim(), layerCName: values.layerCName.trim(), layerCPerLayerB: values.layerCPerLayerB.trim(), layerBPerLayerA: values.layerBPerLayerA.trim() };
+    if (![1, 2, 3].includes(count)) { setError("Choose one, two, or three quantity units."); return; }
+    const leaveLegacyUnconfigured = !product.quantityConfiguration && !Object.values(layer).some(Boolean) && count === 1;
+    const names = [...(count === 3 ? [layer.layerAName] : []), ...(count >= 2 ? [layer.layerBName] : []), layer.layerCName];
+    if (!leaveLegacyUnconfigured && names.some((name) => !name || name.length > 40)) { setError("Enter a name of up to 40 characters for each configured unit."); return; }
+    if (!leaveLegacyUnconfigured && new Set(names.map((name) => name.toLocaleLowerCase())).size !== names.length) { setError("Quantity unit names must be distinct."); return; }
+    const factors = [...(count >= 2 ? [layer.layerCPerLayerB] : []), ...(count === 3 ? [layer.layerBPerLayerA] : [])];
+    if (!leaveLegacyUnconfigured && factors.some((factor) => !/^[1-9]\d*$/.test(factor) || !Number.isSafeInteger(Number(factor)))) { setError("Conversion factors must be positive whole numbers."); return; }
+    const layerChanged = !leaveLegacyUnconfigured && (count !== oldCount || ["layerAName", "layerBName", "layerCName", "layerCPerLayerB", "layerBPerLayerA"].some((key) => layer[key as keyof typeof layer] !== initial[key]));
     setBusy(true);
     const payload: Record<string, string | number | null> = {};
     for (const key of fields)
@@ -176,9 +157,22 @@ export function EditProductForm({ product }: { product: Product }) {
           : values[key].trim();
     if (Object.hasOwn(payload, "finalPrice"))
       payload.gstRate = Number(values.gstRate);
-    if (layerChanged)
-      for (const [key, value] of Object.entries(layer))
-        payload[key] = key.endsWith("Name") ? value.trim() : Number(value);
+    if (layerChanged) {
+      const changed = (key: keyof typeof layer) => layer[key] !== initial[key];
+      if (changed("layerCName")) payload.layerCName = layer.layerCName;
+      if (count === 1) {
+        if (oldCount >= 2) { payload.layerBName = null; payload.layerCPerLayerB = null; }
+        if (oldCount === 3) { payload.layerAName = null; payload.layerBPerLayerA = null; }
+      } else {
+        if (changed("layerBName") || count > oldCount) payload.layerBName = layer.layerBName;
+        if (changed("layerCPerLayerB") || count > oldCount) payload.layerCPerLayerB = Number(layer.layerCPerLayerB);
+        if (count === 2 && oldCount === 3) { payload.layerAName = null; payload.layerBPerLayerA = null; }
+        if (count === 3) {
+          if (changed("layerAName") || count > oldCount) payload.layerAName = layer.layerAName;
+          if (changed("layerBPerLayerA") || count > oldCount) payload.layerBPerLayerA = Number(layer.layerBPerLayerA);
+        }
+      }
+    }
     if (removeImage && !image) payload.imageUrl = null;
     const normalized = capitalizeSelectedFields(payload, [
       "name",
@@ -245,13 +239,38 @@ export function EditProductForm({ product }: { product: Product }) {
       )}
     </div>
   );
+  if (!editing) {
+    return (
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+        >
+          Edit product details
+        </button>
+      </div>
+    );
+  }
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
-      <h3 className="text-lg font-semibold text-slate-900">Edit product</h3>
-      <p className="mt-1 text-sm text-slate-500">
-        Image and quantity updates are validated by the backend. Stock and order
-        history can restrict unit conversion changes.
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold text-slate-900">Edit product</h3>
+          <p className="mt-1 text-sm text-slate-500">
+            Image and quantity updates are validated by the backend. Stock and order
+            history can restrict unit conversion changes.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setEditing(false)}
+          disabled={busy}
+          className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+        >
+          Close editor
+        </button>
+      </div>
       <form onSubmit={submit} className="mt-5 space-y-5">
         <div>
           <p className="text-sm font-medium text-slate-700">Product image</p>
@@ -342,9 +361,11 @@ export function EditProductForm({ product }: { product: Product }) {
             Changing configured units may be blocked when stock, orders, or
             saved prices exist.
           </p>
+          <label className="mt-3 block max-w-xs text-xs text-slate-600">Number of units<select value={values.quantityLayerCount} onChange={(event) => setField("quantityLayerCount", event.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm"><option value="1">1 unit</option><option value="2">2 units</option><option value="3">3 units</option></select></label>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             {(["layerAName", "layerBName", "layerCName"] as const).map(
               (key, index) => (
+                (index === 0 && Number(values.quantityLayerCount) !== 3) || (index === 1 && Number(values.quantityLayerCount) < 2) ? null :
                 <label key={key} className="text-xs text-slate-600">
                   {
                     ["Largest unit", "Intermediate unit", "Smallest unit"][
@@ -364,6 +385,7 @@ export function EditProductForm({ product }: { product: Product }) {
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {(["layerCPerLayerB", "layerBPerLayerA"] as const).map(
               (key, index) => (
+                (index === 0 && Number(values.quantityLayerCount) < 2) || (index === 1 && Number(values.quantityLayerCount) !== 3) ? null :
                 <label key={key} className="text-xs text-slate-600">
                   {index === 0
                     ? "Smallest units per intermediate unit"
@@ -380,19 +402,15 @@ export function EditProductForm({ product }: { product: Product }) {
               ),
             )}
           </div>
-          {values.layerAName &&
-            values.layerBName &&
-            values.layerCName &&
-            values.layerCPerLayerB &&
-            values.layerBPerLayerA && (
+          {values.layerCName && (Number(values.quantityLayerCount) === 1 || values.layerCPerLayerB) && (Number(values.quantityLayerCount) < 3 || values.layerBPerLayerA) && (
               <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                1 {values.layerBName} = {values.layerCPerLayerB}{" "}
+              {Number(values.quantityLayerCount) >= 2 && <>1 {values.layerBName} = {values.layerCPerLayerB}{" "}
                 {values.layerCName}
-                <br />1 {values.layerAName} = {values.layerBPerLayerA}{" "}
+              </>}{Number(values.quantityLayerCount) === 3 && <><br />1 {values.layerAName} = {values.layerBPerLayerA}{" "}
                 {values.layerBName} ={" "}
                 {Number(values.layerCPerLayerB) *
                   Number(values.layerBPerLayerA)}{" "}
-                {values.layerCName}
+              {values.layerCName}</>}
               </div>
             )}
         </div>

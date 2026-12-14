@@ -77,11 +77,12 @@ export interface ProductUnit {
 }
 
 export interface ProductQuantityConfiguration {
-  layerA: { name: string; baseQuantity: number };
-  layerB: { name: string; baseQuantity: number };
+  layerCount: 1 | 2 | 3;
+  layerA: { name: string; baseQuantity: number } | null;
+  layerB: { name: string; baseQuantity: number } | null;
   layerC: { name: string; baseQuantity: 1 };
-  layerCPerLayerB: number;
-  layerBPerLayerA: number;
+  layerCPerLayerB: number | null;
+  layerBPerLayerA: number | null;
 }
 
 export interface ProductWithQuantityAndImage {
@@ -99,8 +100,9 @@ export interface ProductWithQuantityAndImage {
   stockQuantity: DecimalString;
   stockQuantityBase: DecimalString;
   lowStockThreshold: DecimalString;
+  quantityLayerCount: 1 | 2 | 3 | null;
   quantityConfiguration: ProductQuantityConfiguration | null;
-  stockBreakdown: { layerA: number; layerB: number; layerC: number } | null;
+  stockBreakdown: { layerA: number | null; layerB: number | null; layerC: number } | null;
   units: ProductUnit[];
 }
 

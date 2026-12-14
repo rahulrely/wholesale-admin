@@ -12,7 +12,7 @@ import { EditRouteForm } from "@/components/forms/edit-route-form";
 import { CustomerDetailView } from "@/components/shared/customer-detail-view";
 import { EditProductForm } from "@/components/forms/edit-product-form";
 import Image from "next/image";
-import type { AdminOrderItem } from "@/lib/api-types";
+import type { AdminOrderItem, ProductQuantityConfiguration } from "@/lib/api-types";
 import { RouteDeliveryNotification } from "@/components/shared/route-delivery-notification";
 
 const endpoints: Record<string, (id: string) => string> = {
@@ -28,6 +28,13 @@ const endpoints: Record<string, (id: string) => string> = {
 type JsonRecord = Record<string, unknown>;
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function productQuantityConfiguration(value: unknown): ProductQuantityConfiguration | null {
+  if (!isRecord(value) || ![1, 2, 3].includes(Number(value.layerCount)) || !isRecord(value.layerC) || typeof value.layerC.name !== "string" || value.layerC.baseQuantity !== 1) return null;
+  const layerA = value.layerA === null ? null : isRecord(value.layerA) && typeof value.layerA.name === "string" && typeof value.layerA.baseQuantity === "number" ? { name: value.layerA.name, baseQuantity: value.layerA.baseQuantity } : undefined;
+  const layerB = value.layerB === null ? null : isRecord(value.layerB) && typeof value.layerB.name === "string" && typeof value.layerB.baseQuantity === "number" ? { name: value.layerB.name, baseQuantity: value.layerB.baseQuantity } : undefined;
+  if (layerA === undefined || layerB === undefined || (value.layerCPerLayerB !== null && typeof value.layerCPerLayerB !== "number") || (value.layerBPerLayerA !== null && typeof value.layerBPerLayerA !== "number")) return null;
+  return { layerCount: Number(value.layerCount) as 1 | 2 | 3, layerA, layerB, layerC: { name: value.layerC.name, baseQuantity: 1 }, layerCPerLayerB: value.layerCPerLayerB, layerBPerLayerA: value.layerBPerLayerA };
 }
 function isAdminOrderItem(value: unknown): value is AdminOrderItem {
   return (
@@ -201,6 +208,8 @@ export async function ResourceDetail({
   id: string;
 }) {
   const { data, failed } = await load(kind, id);
+  const quantityConfig = productQuantityConfiguration(data?.quantityConfiguration);
+  const quantityLayerCount = data?.quantityLayerCount === 1 || data?.quantityLayerCount === 2 || data?.quantityLayerCount === 3 ? data.quantityLayerCount : quantityConfig?.layerCount ?? null;
   const title = String(
     data?.outletName ??
       data?.name ??
@@ -592,21 +601,9 @@ export async function ResourceDetail({
                 </p>
                 {isRecord(data.stockBreakdown) && (
                   <p className="mt-3 text-sm text-slate-600">
-                    Stock breakdown: {valueText(data.stockBreakdown.layerA)}{" "}
-                    {isRecord(data.quantityConfiguration) &&
-                    isRecord(data.quantityConfiguration.layerA)
-                      ? valueText(data.quantityConfiguration.layerA.name)
-                      : "largest unit"}
-                    , {valueText(data.stockBreakdown.layerB)}{" "}
-                    {isRecord(data.quantityConfiguration) &&
-                    isRecord(data.quantityConfiguration.layerB)
-                      ? valueText(data.quantityConfiguration.layerB.name)
-                      : "intermediate unit"}
-                    , {valueText(data.stockBreakdown.layerC)}{" "}
-                    {isRecord(data.quantityConfiguration) &&
-                    isRecord(data.quantityConfiguration.layerC)
-                      ? valueText(data.quantityConfiguration.layerC.name)
-                      : "smallest unit"}
+                    Stock breakdown: {quantityConfig?.layerA && data.stockBreakdown.layerA !== null ? <>{valueText(data.stockBreakdown.layerA)} {quantityConfig.layerA.name}, </> : null}
+                    {quantityConfig?.layerB && data.stockBreakdown.layerB !== null ? <>{valueText(data.stockBreakdown.layerB)} {quantityConfig.layerB.name}, </> : null}
+                    {quantityConfig ? <>{valueText(data.stockBreakdown.layerC)} {quantityConfig.layerC.name}</> : "Unit breakdown unavailable"}
                   </p>
                 )}
               </div>
@@ -727,40 +724,28 @@ export async function ResourceDetail({
               )}
             </section>
           )}
-          {kind === "products" &&
-            isRecord(data.quantityConfiguration) &&
-            isRecord(data.quantityConfiguration.layerA) &&
-            isRecord(data.quantityConfiguration.layerB) &&
-            isRecord(data.quantityConfiguration.layerC) && (
+          {kind === "products" && quantityConfig && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5">
                 <h3 className="font-semibold text-slate-900">
                   Quantity Configuration
                 </h3>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  <Field
+                  {quantityConfig.layerA && <Field
                     label="Largest unit"
-                    value={data.quantityConfiguration.layerA.name}
-                  />
-                  <Field
+                    value={quantityConfig.layerA.name}
+                  />}
+                  {quantityConfig.layerB && <Field
                     label="Intermediate unit"
-                    value={data.quantityConfiguration.layerB.name}
-                  />
+                    value={quantityConfig.layerB.name}
+                  />}
                   <Field
                     label="Smallest unit"
-                    value={data.quantityConfiguration.layerC.name}
+                    value={quantityConfig.layerC.name}
                   />
                 </div>
                 <div className="mt-3 text-sm text-slate-600">
-                  1 {valueText(data.quantityConfiguration.layerB.name)} ={" "}
-                  {valueText(data.quantityConfiguration.layerCPerLayerB)}{" "}
-                  {valueText(data.quantityConfiguration.layerC.name)}
-                  <br />1 {valueText(
-                    data.quantityConfiguration.layerA.name,
-                  )} = {valueText(data.quantityConfiguration.layerBPerLayerA)}{" "}
-                  {valueText(data.quantityConfiguration.layerB.name)} ={" "}
-                  {Number(data.quantityConfiguration.layerCPerLayerB) *
-                    Number(data.quantityConfiguration.layerBPerLayerA)}{" "}
-                  {valueText(data.quantityConfiguration.layerC.name)}
+                  {quantityConfig.layerB && <>1 {quantityConfig.layerB.name} = {valueText(quantityConfig.layerCPerLayerB)} {quantityConfig.layerC.name}</>}
+                  {quantityConfig.layerA && quantityConfig.layerB && <><br />1 {quantityConfig.layerA.name} = {valueText(quantityConfig.layerBPerLayerA)} {quantityConfig.layerB.name} = {Number(quantityConfig.layerCPerLayerB) * Number(quantityConfig.layerBPerLayerA)} {quantityConfig.layerC.name}</>}
                 </div>
               </section>
             )}
@@ -853,47 +838,8 @@ export async function ResourceDetail({
                   lowStockThreshold: asText(data.lowStockThreshold),
                   imageUrl:
                     typeof data.imageUrl === "string" ? data.imageUrl : null,
-                  quantityConfiguration:
-                    isRecord(data.quantityConfiguration) &&
-                    isRecord(data.quantityConfiguration.layerA) &&
-                    isRecord(data.quantityConfiguration.layerB) &&
-                    isRecord(data.quantityConfiguration.layerC) &&
-                    typeof data.quantityConfiguration.layerA.name ===
-                      "string" &&
-                    typeof data.quantityConfiguration.layerA.baseQuantity ===
-                      "number" &&
-                    typeof data.quantityConfiguration.layerB.name ===
-                      "string" &&
-                    typeof data.quantityConfiguration.layerB.baseQuantity ===
-                      "number" &&
-                    typeof data.quantityConfiguration.layerC.name ===
-                      "string" &&
-                    data.quantityConfiguration.layerC.baseQuantity === 1 &&
-                    typeof data.quantityConfiguration.layerCPerLayerB ===
-                      "number" &&
-                    typeof data.quantityConfiguration.layerBPerLayerA ===
-                      "number"
-                      ? {
-                          layerA: {
-                            name: data.quantityConfiguration.layerA.name,
-                            baseQuantity:
-                              data.quantityConfiguration.layerA.baseQuantity,
-                          },
-                          layerB: {
-                            name: data.quantityConfiguration.layerB.name,
-                            baseQuantity:
-                              data.quantityConfiguration.layerB.baseQuantity,
-                          },
-                          layerC: {
-                            name: data.quantityConfiguration.layerC.name,
-                            baseQuantity: 1,
-                          },
-                          layerCPerLayerB:
-                            data.quantityConfiguration.layerCPerLayerB,
-                          layerBPerLayerA:
-                            data.quantityConfiguration.layerBPerLayerA,
-                        }
-                      : null,
+                  quantityLayerCount,
+                  quantityConfiguration: quantityConfig,
                 }}
               />
               <ProductActions id={id} active={data.isActive === true} />

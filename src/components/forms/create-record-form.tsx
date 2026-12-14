@@ -179,7 +179,8 @@ export function CreateRecordForm({
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>(
     (): Record<string, string> =>
-      kind === "customer" ? { state: "Uttar Pradesh", stateCode: "09" } : {},
+      kind === "customer" ? { state: "Uttar Pradesh", stateCode: "09" } :
+        kind === "product" ? { quantityLayerCount: "1" } : {},
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -355,41 +356,32 @@ export function CreateRecordForm({
       return;
     }
     if (kind === "product") {
-      const layerFields = [
-        "layerAName",
-        "layerBName",
-        "layerCName",
-        "layerCPerLayerB",
-        "layerBPerLayerA",
-      ];
-      const supplied = layerFields.filter((field) =>
-        String(values[field] ?? "").trim(),
-      );
-      if (supplied.length && supplied.length !== layerFields.length) {
-        setError(
-          "Complete all five quantity configuration fields, or leave them all blank.",
-        );
+      const count = Number(values.quantityLayerCount ?? "1");
+      const anyLayerInput = ["layerAName", "layerBName", "layerCName", "layerCPerLayerB", "layerBPerLayerA"].some((key) => Boolean(values[key]?.trim()));
+      if (!anyLayerInput && count === 1) {
+        // Quantity configuration is optional at product creation.
+      } else {
+      const activeNames = [
+        ...(count === 3 ? [values.layerAName] : []),
+        ...(count >= 2 ? [values.layerBName] : []),
+        values.layerCName,
+      ].map((name) => (name ?? "").trim());
+      if (activeNames.some((name) => !name || name.length > 40)) {
+        setError("Enter a name of up to 40 characters for each configured unit.");
         return;
       }
-      if (supplied.length) {
-        const names = layerFields
-          .slice(0, 3)
-          .map((field) => String(values[field]).trim().toLocaleLowerCase());
-        if (new Set(names).size !== 3) {
-          setError("Quantity unit names must be distinct.");
-          return;
-        }
-        if (
-          !["layerCPerLayerB", "layerBPerLayerA"].every(
-            (field) =>
-              /^\d+$/.test(values[field] ?? "") &&
-              Number.isSafeInteger(Number(values[field])) &&
-              Number(values[field]) > 0,
-          )
-        ) {
-          setError("Conversion factors must be positive whole numbers.");
-          return;
-        }
+      if (new Set(activeNames.map((name) => name.toLocaleLowerCase())).size !== activeNames.length) {
+        setError("Quantity unit names must be distinct.");
+        return;
+      }
+      const activeFactors = [
+        ...(count >= 2 ? [values.layerCPerLayerB] : []),
+        ...(count === 3 ? [values.layerBPerLayerA] : []),
+      ];
+      if (activeFactors.some((factor) => !/^[1-9]\d*$/.test(factor ?? "") || !Number.isSafeInteger(Number(factor)))) {
+        setError("Conversion factors must be positive whole numbers.");
+        return;
+      }
       }
       if (
         imageFile &&
@@ -411,11 +403,9 @@ export function CreateRecordForm({
       );
       if (kind === "product")
         for (const field of [
-          "layerAName",
-          "layerBName",
+          ...(Number(values.quantityLayerCount) === 3 ? ["layerAName", "layerBPerLayerA"] : []),
+          ...(Number(values.quantityLayerCount) >= 2 ? ["layerBName", "layerCPerLayerB"] : []),
           "layerCName",
-          "layerCPerLayerB",
-          "layerBPerLayerA",
         ]) {
           const value = values[field]?.trim();
           if (value)
@@ -757,11 +747,17 @@ export function CreateRecordForm({
                   Optional. Inventory is stored in the smallest unit.
                 </p>
               </div>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block max-w-xs text-xs font-medium text-slate-600">
+                Number of units
+                <select value={values.quantityLayerCount ?? "1"} onChange={(event) => changeField("quantityLayerCount", event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm">
+                  <option value="1">1 unit</option><option value="2">2 units</option><option value="3">3 units</option>
+                </select>
+              </label>
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 {(
                   [
-                    ["layerAName", "Largest unit"],
-                    ["layerBName", "Intermediate unit"],
+                    ...(Number(values.quantityLayerCount) === 3 ? [["layerAName", "Largest unit"]] : []),
+                    ...(Number(values.quantityLayerCount) >= 2 ? [["layerBName", "Intermediate unit"]] : []),
                     ["layerCName", "Smallest unit"],
                   ] as const
                 ).map(([name, label]) => (
@@ -782,11 +778,11 @@ export function CreateRecordForm({
                   </label>
                 ))}
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {(
                   [
-                    ["layerCPerLayerB", "Smallest units per intermediate unit"],
-                    ["layerBPerLayerA", "Intermediate units per largest unit"],
+                    ...(Number(values.quantityLayerCount) >= 2 ? [["layerCPerLayerB", "Smallest units per intermediate unit"]] : []),
+                    ...(Number(values.quantityLayerCount) === 3 ? [["layerBPerLayerA", "Intermediate units per largest unit"]] : []),
                   ] as const
                 ).map(([name, label]) => (
                   <label
@@ -807,26 +803,22 @@ export function CreateRecordForm({
                   </label>
                 ))}
               </div>
-              {values.layerAName &&
-                values.layerBName &&
-                values.layerCName &&
-                values.layerCPerLayerB &&
-                values.layerBPerLayerA && (
+              {values.layerCName && (Number(values.quantityLayerCount) === 1 || values.layerCPerLayerB) && (Number(values.quantityLayerCount) < 3 || values.layerBPerLayerA) && (
                   <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
                     <p className="font-semibold text-slate-700">
                       Conversion preview
                     </p>
-                    <p className="mt-1">
+                    {Number(values.quantityLayerCount) >= 2 && <p className="mt-1">
                       1 {values.layerBName} = {values.layerCPerLayerB}{" "}
                       {values.layerCName}
-                    </p>
-                    <p>
+                    </p>}
+                    {Number(values.quantityLayerCount) === 3 && <p>
                       1 {values.layerAName} = {values.layerBPerLayerA}{" "}
                       {values.layerBName} ={" "}
                       {Number(values.layerCPerLayerB) *
                         Number(values.layerBPerLayerA)}{" "}
                       {values.layerCName}
-                    </p>
+                    </p>}
                   </div>
                 )}
             </section>

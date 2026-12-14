@@ -109,7 +109,7 @@ const configs: Record<
     endpoint: "deliveries",
     columns: [
       { key: "order.orderCode", label: "Order code" },
-      { key: "customerCode", label: "Customer code" },
+      { key: "billingName", label: "Billing name" },
       { key: "scheduledAt", label: "Scheduled" },
       { key: "status", label: "Status" },
     ],
@@ -299,10 +299,10 @@ export async function ResourcePage({
         cache: "no-store",
       });
       if (res.ok) {
-        const customerCodes = new Map(
+        const customerDetails = new Map(
           rows(await res.json()).map((customer) => [
             String(customer.id),
-            customer.customerCode,
+            { customerCode: customer.customerCode, billingName: customer.billingName },
           ]),
         );
         records = records.map((row) => {
@@ -314,7 +314,8 @@ export async function ResourcePage({
                 : undefined;
           return {
             ...row,
-            customerCode: customerCodes.get(String(customerId)) ?? null,
+            customerCode: customerDetails.get(String(customerId))?.customerCode ?? null,
+            billingName: customerDetails.get(String(customerId))?.billingName ?? null,
           };
         });
       }
